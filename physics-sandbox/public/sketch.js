@@ -1,5 +1,5 @@
 // Hand-drawn drawing kit: Rough.js shapes with fixed seeds (so moving shapes keep their wobble instead of
-// shimmering every frame), handwritten labels in Caveat, crisp ink lines where accuracy matters.
+// shimmering every frame), labels in the theme's fonts, crisp ink lines where accuracy matters.
 import rough from "/vendor/rough.js";
 
 // Canvas colours come from the active theme's CSS tokens (style.css). The object is mutated in place on a theme
@@ -51,17 +51,29 @@ export function refreshColors() {
   const [r, g, b] = rgb(COLORS.sheet);
   COLORS.halo = `rgba(${r}, ${g}, ${b}, 0.92)`;
   COLORS.track = mix(COLORS.sheet, COLORS.ink, 0.12);
+  refreshFonts(css);
   listeners.forEach((fn) => fn(COLORS));
 }
-refreshColors();
 
-/** Canvas UI labels use Atkinson Hyperlegible; "hand" labels use the Caveat handwriting. */
-export const FONT = '"Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif';
-export const HAND_FONT = '"Caveat", "Segoe Print", "Comic Sans MS", cursive';
-export const HAND_SCALE = 1;
-export function canvasFont(weight, size, hand = false) {
-  return `${weight} ${size}px ${hand ? HAND_FONT : FONT}`;
+/** Canvas fonts follow the theme: --head for labels, --hand for "hand" labels (Caveat in the notebook themes,
+ * Hanken Grotesk in Waves, where hand labels draw a little smaller because Hanken is wider than the handwriting). */
+let uiFont = '"Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif';
+let handFont = '"Caveat", "Segoe Print", "Comic Sans MS", cursive';
+let handScale = 1;
+function refreshFonts(css) {
+  const head = css.getPropertyValue("--head").trim();
+  const hand = css.getPropertyValue("--hand").trim();
+  if (head) uiFont = head;
+  if (hand) handFont = hand;
+  handScale = /caveat/i.test(handFont) ? 1 : 0.82;
 }
+export function canvasFont(weight, size, hand = false) {
+  if (!hand) return `${weight} ${size}px ${uiFont}`;
+  const px = handScale === 1 ? size : Math.max(14, Math.round(size * handScale * 2) / 2);
+  return `${handScale === 1 ? weight : Math.min(700, weight)} ${px}px ${handFont}`;
+}
+
+refreshColors();
 
 export function createSketch(canvas) {
   const ctx = canvas.getContext("2d");

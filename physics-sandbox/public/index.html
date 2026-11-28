@@ -10,11 +10,15 @@
   <link rel="stylesheet" href="/vendor/fonts/atkinson/700.css" />
   <link rel="stylesheet" href="/vendor/fonts/caveat/600.css" />
   <link rel="stylesheet" href="/vendor/fonts/caveat/700.css" />
+  <link rel="stylesheet" href="/vendor/fonts/hanken/400.css" />
+  <link rel="stylesheet" href="/vendor/fonts/hanken/500.css" />
+  <link rel="stylesheet" href="/vendor/fonts/hanken/600.css" />
+  <link rel="stylesheet" href="/vendor/fonts/hanken/700.css" />
   <link rel="stylesheet" href="style.css" />
   <link rel="stylesheet" href="experiment.css" />
   <script>
     // Apply the saved theme before first paint so the page never flashes the default.
-    try { const t = localStorage.getItem("physlab-theme"); if (t) document.documentElement.dataset.theme = t; } catch {}
+    let t = null; try { t = localStorage.getItem("physlab-theme"); } catch {} document.documentElement.dataset.theme = t || "waves";
   </script>
   <script src="/vendor/matter.js" defer></script>
 </head>
@@ -43,6 +47,7 @@
       <span id="voiceosPill" class="pill" title="Lights up while the VoiceOS integration is running">VoiceOS: checking</span>
       <label class="theme-pick" for="themeSelect">Theme
         <select id="themeSelect">
+          <option value="waves">Waves</option>
           <option value="chalkboard">Chalkboard</option>
           <option value="blueprint">Blueprint</option>
           <option value="projector">Projector-safe</option>
@@ -50,6 +55,7 @@
           <option value="notebook">Lab notebook</option>
         </select>
       </label>
+      <button id="sketchBtn" class="btn sketch-btn" type="button"><svg><use href="#i-snap"/></svg>Sketch to Reality</button>
       <button id="tourBtn" class="btn btn-quiet" type="button" aria-pressed="false">Guided demo</button>
     </div>
   </header>

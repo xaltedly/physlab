@@ -5,6 +5,7 @@ import { DEFAULT_SCENE, TOPIC_NAMES, cloneScene, sanitizeScene, solve, baseRate,
 import { parseOffline, parseProblem, explainOffline, describeScene, looksLikeProblem } from "./parser.js";
 import { answerFor, workingFor, summarize, validAsked } from "./answers.js";
 import { SAMPLE_PROBLEMS } from "./problems.js";
+import { interpretSketch, parseSketchDetails, missingDetails, sketchToScene } from "./sketchrec.js";
 import { createSketch, COLORS, refreshColors } from "./sketch.js";
 import { drawProjectile } from "./scenes/projectile.js";
 import { drawIncline } from "./scenes/incline.js";
@@ -73,15 +74,31 @@ state.byType[state.scene.type] = { scene: cloneScene(state.scene), results: stat
 const S = createSketch(canvas);
 
 // ---------- theme ----------
-const THEMES = ["chalkboard", "blueprint", "projector", "graph", "notebook"];
+// The animated Vanta waves only run in the Waves theme (and stop when another theme is picked).
+let waves = null, wavesStarting = false;
+function syncWaves(theme) {
+  if (theme === "waves") {
+    if (waves || wavesStarting) return;
+    wavesStarting = true;
+    import("./backdrop.js").then((m) => m.startWaves(document.getElementById("backdrop")))
+      .then((effect) => { waves = effect; wavesStarting = false; if (document.documentElement.dataset.theme !== "waves") syncWaves("off"); })
+      .catch(() => { wavesStarting = false; });
+  } else if (waves) {
+    try { waves.destroy(); } catch {}
+    waves = null;
+    document.getElementById("backdrop")?.classList.remove("vanta-live");
+  }
+}
+const THEMES = ["waves", "chalkboard", "blueprint", "projector", "graph", "notebook"];
 const themeSelect = document.getElementById("themeSelect");
 function setTheme(name, save = true) {
-  const theme = THEMES.includes(name) ? name : "chalkboard";
+  const theme = THEMES.includes(name) ? name : "waves";
   document.documentElement.dataset.theme = theme;
   if (themeSelect) themeSelect.value = theme;
   if (save) { try { localStorage.setItem("physlab-theme", theme); } catch {} }
   refreshColors();
   state.dirty = true;
+  syncWaves(theme);
 }
 setTheme(document.documentElement.dataset.theme, false);
 themeSelect?.addEventListener("change", () => setTheme(themeSelect.value));
@@ -208,6 +225,10 @@ async function runCommand(text, source) {
   ui.transcript.classList.add("live");
   if (source === "voiceos") { clearTimeout(thinkingTimer); flashVoiceOS(); }
 
+  // Sketch to Reality: while the whiteboard is open, everything said is about the sketch.
+  if (pad?.isOpen) return handleSketch(text, source);
+  if (SKETCH_OPEN.test(text.toLowerCase())) return openSketchCommand(text, source);
+
   // A whole word problem said or pasted as a command goes straight to the problem reader, and
   // "simulate the problem on my screen" is recognized locally so it never depends on the network.
   if (asksForHelp(text)) return helpWithProblem(source, text);
@@ -237,11 +258,11 @@ async function runCommand(text, source) {
     if (out.action === "test_claim") {
       const report = safely(() => claimFromClaude(out.claim, text, base.scene));
       if (report) return showExperiment(report, text, source, "Claude");
-      out = { ...out, action: "unsupported", say: "" };
+      out = { ...out, action: "unsupported", say: "I can't test that combination in this lab yet. Try: I think a heavier ball goes farther." };
     } else if (out.action === "reverse_goal") {
       const sol = safely(() => goalFromClaude(out.goal, text, base.scene));
       if (sol) return showGoal(sol, text, source, "Claude");
-      out = { ...out, action: "unsupported", say: "" };
+      out = { ...out, action: "unsupported", say: "I can't work backwards to that goal in this lab yet. Try: make it land 50 meters away." };
     }
   }
 
@@ -292,6 +313,97 @@ async function runCommand(text, source) {
   return outcome(action, say, out.brain);
 }
 
+// ---------- Sketch to Reality ----------
+const SKETCH_OPEN = /\b(sketch to reality|whiteboard|sketch (?:it|this|a|my|the)|let me (?:draw|sketch)|open the (?:board|sketch\w*|drawing\w*)|i want to draw)\b/;
+let pad = null;
+
+function openSketch() {
+  if (!pad) return false;
+  state.experiment = null;
+  ui.stage.classList.remove("comparing");
+  state.sketchPending = null;
+  pad.open();
+  return true;
+}
+
+function closeSketchIfOpen() {
+  if (pad?.isOpen) { pad.close(); state.sketchPending = null; }
+}
+
+function openSketchCommand(text, source) {
+  const say = openSketch()
+    ? "Sketch your setup: a slanted line for the ramp and a square for the block. Press Done, or tell me the details when you're ready."
+    : "The whiteboard is still loading. Try again in a second.";
+  finish({ text, source, say, brain: "Offline", action: "sketch" });
+  return outcome("sketch", say, "Offline");
+}
+
+/** Done pressed (or details spoken while drawing): read the sketch and start listening for the details. */
+function submitSketch(strokes, source = "typed") {
+  const geom = interpretSketch(strokes);
+  if (!geom.ok) {
+    pad.error(geom.message);
+    return { ok: false, say: geom.message };
+  }
+  state.sketchPending = { geom, values: {} };
+  const miss = missingDetails(geom, {});
+  pad.listen(geom, {}, miss.words);
+  return { ok: true, say: `I see ${geom.summary}. Tell me ${miss.words}, then say bring it to life.` };
+}
+
+function onSketchDone(strokes) {
+  return enqueue(async () => {
+    const r = submitSketch(strokes);
+    setReply(r.say);
+    speak(r.say);
+    pushHistory("Sketch submitted", "Offline", "typed", r.ok ? "sketch" : "unsupported");
+    reportState();
+  }).catch((err) => failed(err));
+}
+
+function onSketchClose() {
+  pad.close();
+  state.sketchPending = null;
+  setReply("Closed the whiteboard.");
+}
+
+async function handleSketch(text, source) {
+  const v = parseSketchDetails(text);
+  const reply = (say, action = "sketch") => {
+    finish({ text, source, say, brain: "Offline", action });
+    return outcome(action, say, "Offline");
+  };
+  if (v.cancel) { onSketchClose(); return reply("Closed the whiteboard."); }
+  if (!state.sketchPending && /\bexample\b/.test(text.toLowerCase())) {
+    pad.loadExample();
+    return reply("Loaded the example sketch: a ramp with a block near the top. Press Done or tell me the block's mass and the friction.");
+  }
+  if (!state.sketchPending) {
+    // details spoken while still drawing: treat it as Done
+    const r = submitSketch(pad.strokes, source);
+    if (!r.ok) return reply(r.say, "unsupported");
+  }
+  const p = state.sketchPending;
+  for (const k of ["mass", "friction", "speed", "length", "gravity"]) if (v[k] !== undefined) p.values[k] = v[k];
+  const miss = missingDetails(p.geom, p.values);
+  if (miss.keys.length) {
+    pad.listen(p.geom, p.values, miss.words);
+    const got = Object.keys(v).filter((k) => !["go", "cancel"].includes(k)).length;
+    return reply(`${got ? "Got it. " : ""}I still need ${miss.words}.`);
+  }
+  // Everything is known: the sketch becomes the real simulation.
+  state.sketchPending = null;
+  const scene = keepOtherLabs(sketchToScene(p.geom, p.values, state.scene));
+  await pad.morph(p.geom, { ...p.values, friction: p.values.friction ?? 0 });
+  applyScene(scene);
+  renderTabs();
+  renderChips();
+  await pad.fadeOut();
+  const say = `Your sketch is now a simulation. ${describeScene(scene)} ${resultLine(state.results)}`.trim();
+  finish({ text, source, say, brain: "Offline", action: "run" });
+  return outcome("run", say, "Offline");
+}
+
 function safely(fn) {
   try { return fn() ?? null; } catch (err) { console.warn("PhysLab engine error:", err); return null; }
 }
@@ -318,7 +430,19 @@ function materiallyDifferent(a, b) {
 function verifyInBackground(text, source, base, local, seq) {
   const localScene = keepOtherLabsFrom(base.scene, sanitizeScene(local.scene, base.scene));
   askClaude(text, source, base).then((out) => {
-    if (!out || out.action !== "run") return;
+    if (!out) return;
+    if (out.action === "test_claim" || out.action === "reverse_goal") {
+      const result = safely(() => (out.action === "test_claim" ? claimFromClaude(out.claim, text, base.scene) : goalFromClaude(out.goal, text, base.scene)));
+      if (!result) return;
+      enqueue(async () => {
+        if (seq !== commandSeq || state.experiment || !sameParams(state.scene, localScene)) return;
+        restoreBase(base);
+        if (out.action === "test_claim") showExperiment(result, text, source, "Claude");
+        else showGoal(result, text, source, "Claude");
+      }).catch((err) => failed(err));
+      return;
+    }
+    if (out.action !== "run") return;
     const claudeScene = keepOtherLabsFrom(base.scene, sanitizeScene(out.scene, base.scene));
     if (!materiallyDifferent(localScene, claudeScene)) return;
     enqueue(async () => {
@@ -355,7 +479,7 @@ function goalFromClaude(goal, text, scene) {
   if (!R.COMPARATORS.includes(goal.comparator)) return null;
   const target = goal.comparator === "max" || goal.comparator === "min" ? null : Number(goal.target);
   if (target !== null && !Number.isFinite(target)) return null;
-  const adjust = (goal.adjust ?? []).filter((p) => R.ADJUSTABLE[goal.topic]?.includes(p));
+  const adjust = (Array.isArray(goal.adjust) ? goal.adjust : []).filter((p) => R.ADJUSTABLE[goal.topic]?.includes(p));
   return R.solveGoal({ topic: goal.topic, outcome: goal.outcome, comparator: goal.comparator, target, adjust, text }, scene);
 }
 
@@ -1137,6 +1261,7 @@ function renderTabs() {
 }
 for (const t of tabs) {
   t.addEventListener("click", () => enqueue(async () => {
+    closeSketchIfOpen();
     const scene = cloneScene(state.scene);
     scene.type = t.dataset.topic;
     applyScene(scene);
@@ -1230,6 +1355,7 @@ ui.tourClose.addEventListener("click", stopTour);
 ui.tourNext.addEventListener("click", advanceTour);
 ui.tourBack.addEventListener("click", () => { if (state.tour > 0) { state.tour -= 1; renderTour(); } });
 ui.tourRun.addEventListener("click", () => {
+  closeSketchIfOpen();
   const step = TOUR[state.tour];
   if (!step) return;
   step.enter?.();
@@ -1310,6 +1436,7 @@ function renderHotkey() {
 }
 
 window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && pad?.isOpen && !ui.problemDialog.open) { onSketchClose(); return; }
   trackHotkey(e, true);
   if (editing() || ui.problemDialog.open || e.ctrlKey || e.altKey || e.metaKey) return;
   if (e.key === "r" || e.key === "R") replay();
@@ -1365,6 +1492,7 @@ function snapshot() {
     scene: state.scene,
     results: summarize(state.results),
     previousResults: summarize(state.prev?.type === state.results.type ? state.prev : null),
+    sketch: state.sketchPending ? { summary: state.sketchPending.geom.summary, waitingFor: missingDetails(state.sketchPending.geom, state.sketchPending.values).keys } : null,
     problem: p && a ? { text: p.text, asked: p.asked, label: a.label, answer: a.text, answerSpoken: a.spoken } : null,
     experiment: state.experiment ? { headline: state.experiment.report.headline, verdict: state.experiment.report.verdict, say: state.experiment.report.say } : null,
   };
@@ -1474,5 +1602,8 @@ window.physicsVoice = {
 
 requestAnimationFrame(frame);
 boot();
-// Animated waves behind the app (skipped with reduced motion or without WebGL).
-import("./backdrop.js").then((m) => m.startWaves($("backdrop"))).catch(() => {});
+// Sketch to Reality whiteboard (an overlay on the stage).
+import("./sketchpad.js").then((m) => {
+  pad = m.createSketchpad({ stage: ui.stage, onDone: onSketchDone, onClose: onSketchClose });
+}).catch((err) => console.warn("Sketch to Reality unavailable:", err.message));
+document.getElementById("sketchBtn")?.addEventListener("click", () => { if (openSketch()) setReply("Sketch your setup: a slanted line for the ramp and a square for the block, or press Example. Then press Done."); });

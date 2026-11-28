@@ -6,7 +6,7 @@
   "description": "Voice-driven physics lab demo (hackathon)",
   "scripts": {
     "start": "node server.mjs",
-    "test": "node test/physics.test.mjs",
+    "test": "node test/physics.test.mjs && node test/experiments.test.mjs && node test/reverse.test.mjs && node test/sketch.test.mjs",
     "e2e": "node test/e2e.mjs"
   },
   "dependencies": {
