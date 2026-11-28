@@ -1,0 +1,17 @@
+# Render Blueprint for PhysLab (https://render.com/docs/blueprint-spec)
+# Render → New → Blueprint → pick this repo. It runs physics-sandbox/server.mjs as one long-lived Node process,
+# which the VoiceOS relay needs (a browser tab holds an open SSE connection; commands are handed over in memory).
+services:
+  - type: web
+    name: physlab
+    runtime: node
+    plan: free # sleeps after ~15 min idle; open the URL a few minutes before a demo, or pick a paid plan
+    rootDir: physics-sandbox
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/status
+    envVars:
+      - key: NODE_VERSION
+        value: "22" # package.json needs Node >= 22.12
+      - key: ANTHROPIC_API_KEY
+        sync: false # Render asks for the value on first deploy; never commit it
