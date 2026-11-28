@@ -3,25 +3,25 @@
    colour only: object A, errors, "Disproved". Cool greys only. Hanken Grotesk for display and UI, the system font for
    running text. Square corners everywhere; depth from a faint grain, not gradients or soft shadows. */
 :root {
-  --paper:#F2F7FC; /* pale blue page */
+  --paper:#DCE2F1; /* pale blue page */
   --sheet:#FFFFFF;  /* stage, panels, cards */
-  --sky:#E4EFFA;    /* pale-blue surfaces: pills, hover, chips, dock */
-  --sky-2:#D3E4F6;  /* sky, pressed / hovered harder */
-  --grid:#D6E4F2;
-  --rule:#D9E5F1;
-  --rule-2:#B9CCE0; /* secondary-button border (blue-grey) */
-  --ink:#12233A;    /* deep navy: text, outlines, primary button */
-  --ink-2:#213756;  /* primary button hover */
-  --pencil:#4A5D75; /* secondary text */
-  --faint:#A7B9CE;  /* lines only, never text */
-  --blue:#1D63CF;   /* object B, links, focus ring */
-  --red:#C2255C; /* raspberry: object A, errors, Disproved (data colour) */
-  --red-tint:#FBEAF0;
-  --marker:#C5EE3A; /* chartreuse highlighter: fills only, never text */
-  --marker-2:#A6CF1C;
-  --marker-tint:#F4FBDD;
-  --leaf:#4B7000; /* olive: chartreuse-family text */
-  --leaf-tint:#EEF6DA;
+  --sky:#DFE5FF;    /* pale-blue surfaces: pills, hover, chips, dock */
+  --sky-2:#C9D0E3;  /* sky, pressed / hovered harder */
+  --grid:#E4E9F5;
+  --rule:#C9D0E3;
+  --rule-2:#717DA3; /* secondary-button border (blue-grey) */
+  --ink:#0E1530;    /* deep navy: text, outlines, primary button */
+  --ink-2:#1C2550;  /* primary button hover */
+  --pencil:#4E5878; /* secondary text */
+  --faint:#9AA4C4;  /* lines only, never text */
+  --blue:#2F4CF5;   /* object B, links, focus ring */
+  --red:#D2333B; /* raspberry: object A, errors, Disproved (data colour) */
+  --red-tint:#FBE6E7;
+  --marker:#D4F23C; /* chartreuse highlighter: fills only, never text */
+  --marker-2:#8FA61C;
+  --marker-tint:#F2FBCC;
+  --leaf:#0B7568; /* olive: chartreuse-family text */
+  --leaf-tint:#D3EFE9;
   --amber:#94580A;  /* Partly true */
   --amber-tint:#FBF1E2;
   --head:"Hanken Grotesk", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -313,7 +313,6 @@ kbd.down { transform: translateY(2px); box-shadow: 0 1px 0 var(--marker-2); back
 
 /* ---------- anti-AI pass ---------- */
 /* Depth from a faint film grain (SVG feTurbulence), not gradients. */
-body { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.07 0 0 0 0 0.14 0 0 0 0 0.23 0 0 0 0.07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
 h1, h2, h3 { text-wrap: balance; }
 p { text-wrap: pretty; }
 /* Square corners everywhere in the UI (simulated balls and wheels are canvas objects and stay round). */
@@ -324,3 +323,62 @@ em, i, cite, address { font-style: normal; }
 .chip:hover { background: var(--marker-tint); border-color: var(--marker-2); color: var(--ink); }
 /* While a comparison or goal is on the stage, the command caption moves out of the verdict's way. */
 .stage.comparing .caption { display: none; }
+
+/* ---------- reference look: periwinkle page, Vanta waves, navy band, chartreuse pop ---------- */
+:root {
+  --band: #0E1530; --band-ink: #EEF1FF; --band-muted: #AEB7DA; --band-line: #3A4675;
+  --pop: #D4F23C; --pop-ink: #0E1530; --pop-edge: #8FA61C; --pop-soft: #F2FBCC;
+  --line: #717DA3; --line-soft: #C9D0E3;
+}
+body { background: transparent; }
+#backdrop { position: fixed; inset: 0; z-index: -1; background: #DCE2F1; }
+
+/* Header: the dark band */
+.topbar { background: var(--band); color: var(--band-ink); border-bottom: 0; }
+.wordmark { color: var(--band-ink); font-weight: 600; }
+.wordmark::after { background: var(--pop); }
+.tab { color: var(--band-muted); font-weight: 500; padding: 7px 12px; }
+.tab:hover { color: var(--band-ink); background: rgba(255, 255, 255, 0.08); }
+.tab[aria-selected="true"] { color: var(--pop-ink); background: var(--pop); font-weight: 700; }
+.tab[aria-selected="true"]::after { display: none; }
+.pill { background: transparent; color: var(--band-muted); border: 1px solid var(--band-line); }
+.pill::before { background: var(--band-muted); }
+.pill.on { color: var(--pop); background: transparent; border-color: var(--band-line); }
+.pill.on::before { background: var(--pop); box-shadow: none; }
+.topbar .btn-quiet { background: var(--pop); color: var(--pop-ink); border-color: var(--pop-edge); font-weight: 700; }
+.topbar .btn-quiet:hover { border-color: var(--band-ink); background: var(--pop); }
+
+/* Buttons: chartreuse for the main action, white with a slate hairline for the rest */
+.btn { background: var(--pop); color: var(--pop-ink); border: 1px solid var(--pop-edge); font-weight: 700; box-shadow: none; }
+.btn:hover { background: var(--pop); border-color: var(--pop-ink); filter: brightness(1.03); }
+.btn-quiet { background: var(--sheet); color: var(--ink); border: 1px solid var(--line); font-weight: 500; }
+.btn-quiet:hover { background: var(--sheet); border-color: var(--ink); }
+.icon-btn { background: var(--sheet); border: 1px solid var(--line); }
+.icon-btn:hover { border-color: var(--ink); background: var(--sheet); }
+.icon-btn[aria-pressed="true"] { background: var(--pop); border-color: var(--pop-edge); }
+.link-btn { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; font-weight: 500; }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+/* Surfaces over the waves: white, separated by slate hairlines */
+.stage { border: 1px solid var(--line); background-color: var(--sheet); }
+.margin { background: rgba(255, 255, 255, 0.9); border: 1px solid var(--line); border-left: 1px solid var(--line); backdrop-filter: blur(6px); }
+.margin > section, .margin > .tour { border-bottom: 1px solid var(--line); }
+.margin h2 { color: var(--ink); font-weight: 600; }
+.dock { background: rgba(255, 255, 255, 0.82); border-top: 1px solid var(--line); backdrop-filter: blur(6px); }
+.hotkey { background: var(--sheet); border: 1px solid var(--line); }
+.hotkey.listening { border-color: var(--blue); box-shadow: 0 0 0 3px var(--sky); }
+kbd { background: var(--sheet); border: 1px solid var(--line); box-shadow: 0 2px 0 var(--line); }
+kbd.down { background: var(--pop); border-color: var(--pop-edge); color: var(--pop-ink); box-shadow: 0 1px 0 var(--pop-edge); }
+.text-form input, .dialog textarea { background: var(--sheet); border: 1px solid var(--line); }
+.text-form input:focus, .dialog textarea:focus { border-color: var(--blue); box-shadow: 0 0 0 3px var(--sky); outline: none; }
+.chip { background: var(--sheet); border: 1px solid var(--line-soft); color: var(--ink); }
+.chip:hover { background: var(--pop-soft); border-color: var(--pop-edge); }
+.caption { border: 1px solid var(--line); box-shadow: none; }
+.tour { background: var(--pop-soft); border: 1px solid var(--pop-edge); }
+.stats td, .stats th { border-color: var(--line-soft); }
+.problem-answer.revealed::before { background: var(--pop); }
+.stats td.changed { background: var(--pop); }
+.dialog { border: 1px solid var(--line); }
+@media (max-width: 900px) {
+  .tabs { background: transparent; }
+}

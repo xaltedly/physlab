@@ -4,18 +4,18 @@ import rough from "/vendor/rough.js";
 
 // Notebook palette, mirrored from style.css :root.
 export const COLORS = {
-  paper: "#F2F7FC",
+  paper: "#F4F6FC",
   sheet: "#FFFFFF",
-  sky: "#E4EFFA",
-  grid: "#D6E4F2",
-  rule: "#D9E5F1",
-  ink: "#12233A",
-  pencil: "#4A5D75",
-  faint: "#A7B9CE",
-  red: "#C2255C", // raspberry: object A, "Disproved"
-  blue: "#1D63CF", // object B
-  marker: "#C5EE3A", // chartreuse highlighter: fills only
-  leaf: "#4B7000", // olive text for chartreuse-family meaning
+  sky: "#DFE5FF",
+  grid: "#E4E9F5",
+  rule: "#C9D0E3",
+  ink: "#0E1530",
+  pencil: "#4E5878",
+  faint: "#9AA4C4",
+  red: "#D2333B", // object A, "Disproved"
+  blue: "#2F4CF5", // object B, cobalt
+  marker: "#D4F23C", // chartreuse pop: fills only
+  leaf: "#0B7568", // teal: conserved, confirmed
   amber: "#94580A",
   heat: "#C26A0E",
   halo: "rgba(255, 255, 255, 0.92)",

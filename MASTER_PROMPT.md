@@ -1,4 +1,4 @@
-# Master Prompt: PhysLab, a voice-powered virtual physics laboratory
+# Master prompt: PhysLab, a voice-powered virtual physics laboratory
 
 > Paste everything below the line into Claude Code, opened at the repo root (the folder that contains
 > `physics-sandbox/`). It is written so one agent can build the whole thing, or several teammates can each
@@ -28,7 +28,7 @@ Judging rubric (from `image.jpg`), and what each line means for us:
 | 15 | Design & UX | Light, airy, human-feeling, projector-readable. Obvious what to do in 3 seconds. |
 | 10 | Pitch | A guided demo built into the app, so the presenter can't get lost. |
 
-**Reliability beats breadth.** If a feature can't be made bulletproof, cut it. No console errors, no dead buttons,
+**Reliability beats breadth.** If a feature can't be made reliable, cut it. No console errors, no dead buttons,
 no "it worked on my machine".
 
 ## 1. What already exists (read before changing anything)

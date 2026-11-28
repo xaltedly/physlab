@@ -41,7 +41,7 @@ installing an app, signing in, speaking to VoiceOS, or approving changes to Voic
   like play/pause, which the VoiceOS docs treat as reads. If VoiceOS's validator rejects that, add a confirmation
   card that binds `{{command}}` (or `{{problem}}` for `load_problem`).
 - Known VoiceOS issues, already worked around:
-  1. `bunx @voiceos/integration-sdk init/validate` 404s — the SDK isn't on npm. We don't need it; `verify.ts`
+  1. `bunx @voiceos/integration-sdk init/validate` 404s, because the SDK isn't on npm. We don't need it; `verify.ts`
      checks the manifest rules we rely on.
   2. Some Windows builds (e.g. v0.1.43) hide **Install from folder**. Step 6 has a fallback
      (`physics-sandbox/tools/add-integration.mjs`) that adds the install record to VoiceOS's config, with a backup.
@@ -61,7 +61,7 @@ If the shell can't find `bun` yet, use the full path and tell me to restart my t
 
 ## Step 2: VoiceOS app (I do this)
 
-Check whether VoiceOS is installed — verify the paths, don't assume:
+Check whether VoiceOS is installed. Verify the paths instead of assuming them:
 - Windows: `C:\Program Files\VoiceOS\VoiceOS.exe` (also check `%LOCALAPPDATA%\Programs`), config `%APPDATA%\VoiceOS\config.json`
 - Mac: `/Applications/VoiceOS.app`, config under `~/Library/Application Support/VoiceOS/`
 
@@ -106,7 +106,7 @@ from folder** (also check the sidebar **Apps** section: Official / My Apps / Cus
 `physics-sandbox/voiceos-integration` and accept the "Nobody at VoiceOS checked this" warning.
 
 **Option B (button missing; the path on VoiceOS 0.1.43 for Windows, for a first install or an upgrade):** Ask my
-permission first — it quits VoiceOS and edits its config. Then:
+permission first, because it quits VoiceOS and edits its config. Then:
 1. Quit VoiceOS fully (Windows: graceful close, then `Stop-Process -Name VoiceOS`; Mac: `osascript -e 'quit app "VoiceOS"'`).
 2. Windows (Command Prompt, from the folder that contains `physics-sandbox/`):
    `node physics-sandbox/tools/add-integration.mjs "%APPDATA%\VoiceOS\config.json" "<abs path>\physics-sandbox\voiceos-integration"`
@@ -124,7 +124,7 @@ reinstall replaces the old entry. Use whichever option you used before. With Opt
 permission, quit VoiceOS fully, re-run the `add-integration.mjs` command above (it replaces the old record and
 makes a new backup), and relaunch. Afterwards, VoiceOS should list three tools.
 
-Never print or paste config.json contents — they include my account details.
+Never print or paste config.json contents: they include my account details.
 
 ## Step 7: Confirm VoiceOS connected
 
@@ -185,10 +185,10 @@ The log should show `Executing custom MCP tool: int_dtef7mz8nv_hr/physics_comman
 of calling the tool, strengthen the tool `description` (it's the routing rule) in the manifest, which
 `server.ts` reads, and then reinstall (see Step 6).
 
-Troubleshooting: web app not running · tab not open (or opened before the server restarted — reload it) ·
-VoiceOS can't find `bun` (restart VoiceOS) · manifest validation error (read the log lines around it).
-VoiceOS sends only the old tools (v1 manifest still installed; reinstall per Step 6) · `bun install` not run in
-`voiceos-integration/`. Keep **one** PhysLab tab open. Commands go only to the most recently focused tab,
+Troubleshooting: if the web app isn't running, start it (Step 4). If the tab isn't open, or was opened before
+the server restarted, open or reload it. If VoiceOS can't find `bun`, restart VoiceOS. On a manifest validation
+error, read the log lines around it. If VoiceOS sends only the old tools, the v1 manifest is still installed:
+reinstall per Step 6. If `bun install` wasn't run in `voiceos-integration/`, run it there. Keep **one** PhysLab tab open. Commands go only to the most recently focused tab,
 but extra tabs are confusing during a demo. VoiceOS works in any browser, but the page's own mic needs Chrome
 or Edge.
 
@@ -203,7 +203,7 @@ Tested: Option B on VoiceOS 0.1.43 (Windows) → `Connection settled { serverId:
 - Return data for the model in the JSON plus 1–3 glance blocks. Header icons must be from the allowlist:
   calendar clock timer bed car mail message music sun moon cloud rain star folder file globe pin phone person
   heart bolt check x mic note list battery chart dollar home wifi coffee plane sparkle.
-- Never `console.log` in `server.ts` (stdout is the MCP channel) — use `console.error`.
+- Never `console.log` in `server.ts` (stdout is the MCP channel). Use `console.error`.
 - After editing `server.ts`, hit the integration's Reload button (or restart VoiceOS). After editing the manifest,
   bump its `version`, then reinstall: with Option B, re-run `add-integration.mjs` with VoiceOS quit; with
   Option A, reinstall from the folder. VoiceOS keeps its own copy.

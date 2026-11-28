@@ -219,6 +219,8 @@ function safeJoin(root, rel) {
 const VENDOR_FILES = {
   "rough.js": path.join(MODULES, "roughjs", "bundled", "rough.esm.js"),
   "matter.js": path.join(MODULES, "matter-js", "build", "matter.min.js"),
+  "three.min.js": path.join(MODULES, "three", "build", "three.min.js"),
+  "vanta.waves.min.js": path.join(MODULES, "vanta", "dist", "vanta.waves.min.js"),
 };
 const VENDOR_DIRS = {
   "fonts/atkinson": path.join(MODULES, "@fontsource", "atkinson-hyperlegible"),

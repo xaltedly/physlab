@@ -1371,3 +1371,5 @@ window.physicsVoice = {
 
 requestAnimationFrame(frame);
 boot();
+// Animated waves behind the app (skipped with reduced motion or without WebGL).
+import("./backdrop.js").then((m) => m.startWaves($("backdrop"))).catch(() => {});
