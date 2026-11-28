@@ -465,7 +465,8 @@ export function renderGoalCard(container, solution) {
   top.append(el("span", `xp-verdict ${solution.ok ? "supported" : "partly"}`, solution.ok ? "Goal reached" : "Closest possible"));
   card.append(top);
 
-  if (solution.goal?.text) card.append(row("Your goal:", el("p", "xp-claim", `“${solution.goal.text}”`)));
+  const goalWords = solution.goal?.utterance || solution.goal?.text;
+  if (goalWords) card.append(row("Your goal:", el("p", "xp-claim", `“${goalWords}”`)));
 
   const changes = solution.changed ?? [];
   if (changes.length) {

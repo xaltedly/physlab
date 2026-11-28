@@ -739,7 +739,9 @@ function headlineFor(r, ratio) {
   else if (actual === "mixed") h = `${tag}: ${O} peaks, then drops`;
   else if (verdict === "partly") h = `Partly: ${V} barely changes ${O}`;
   else h = `${tag}: ${O} ${actual === "increase" ? "rises" : "falls"} as ${V} rises`;
-  return fitWords(h, 8);
+  // The verdict stamp already says Confirmed/Disproved, so the headline states only the finding.
+  h = h.replace(/^(Confirmed|Disproved|Partly|It depends):\s*/, "");
+  return fitWords(h.charAt(0).toUpperCase() + h.slice(1), 8);
 }
 
 function trialPhrase(r) {

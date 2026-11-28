@@ -1,32 +1,34 @@
 // Hand-drawn drawing kit: Rough.js shapes with fixed seeds (so moving shapes keep their wobble instead of
-// shimmering every frame), handwritten labels in Caveat, crisp ink lines where accuracy matters.
+// shimmering every frame), labels in Hanken Grotesk, crisp ink lines where accuracy matters.
 import rough from "/vendor/rough.js";
 
 // Notebook palette, mirrored from style.css :root.
 export const COLORS = {
-  paper: "#F8FAFD",
+  paper: "#F2F7FC",
   sheet: "#FFFFFF",
-  sky: "#EEF3FA",
-  grid: "#DCE5F0",
-  rule: "#E3EAF3",
-  ink: "#1E2A44",
-  pencil: "#56637A",
-  faint: "#AEB9CC",
-  red: "#C62F38",
-  blue: "#2D6CDF",
-  marker: "#FFE15A",
-  leaf: "#237A50",
-  amber: "#96600F",
-  heat: "#E59A2E",
+  sky: "#E4EFFA",
+  grid: "#D6E4F2",
+  rule: "#D9E5F1",
+  ink: "#12233A",
+  pencil: "#4A5D75",
+  faint: "#A7B9CE",
+  red: "#C2255C", // raspberry: object A, "Disproved"
+  blue: "#1D63CF", // object B
+  marker: "#C5EE3A", // chartreuse highlighter: fills only
+  leaf: "#4B7000", // olive text for chartreuse-family meaning
+  amber: "#94580A",
+  heat: "#C26A0E",
   halo: "rgba(255, 255, 255, 0.92)",
 };
 
-/** Canvas UI labels use Atkinson Hyperlegible; "hand" labels use the Caveat handwriting. */
-export const FONT = '"Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif';
-export const HAND_FONT = '"Caveat", "Segoe Print", "Comic Sans MS", cursive';
-export const HAND_SCALE = 1;
+/** Every canvas label is Hanken Grotesk. */
+export const FONT = '"Hanken Grotesk", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+export const HAND_FONT = FONT;
+/** Scenes size "hand" labels in the old handwriting's px; Hanken is wider, so those draw a little smaller. */
+export const HAND_SCALE = 0.82;
 export function canvasFont(weight, size, hand = false) {
-  return `${weight} ${size}px ${hand ? HAND_FONT : FONT}`;
+  const px = hand ? Math.max(14, Math.round(size * HAND_SCALE * 2) / 2) : size;
+  return `${Math.min(700, hand ? weight : Math.max(500, weight))} ${px}px ${FONT}`;
 }
 
 export function createSketch(canvas) {

@@ -1,4 +1,4 @@
-// PhysLab app: one command pipeline for every input (VoiceOS, browser mic, typing, chips, tabs, guided demo,
+// PhysLab app: one command pipeline for every input (VoiceOS, typing, chips, tabs, guided demo,
 // pasted/dropped/snapped textbook problems). Claude interprets when the server has a key; the offline brain
 // takes over on any failure. All numbers come from physics.js.
 import { DEFAULT_SCENE, TOPIC_NAMES, cloneScene, sanitizeScene, solve, baseRate, sig } from "./physics.js";
@@ -15,7 +15,7 @@ import { drawPendulum } from "./scenes/pendulum.js";
 const $ = (id) => document.getElementById(id);
 const canvas = $("canvas");
 const ui = {
-  stage: $("stage"), brain: $("brain"), voiceosPill: $("voiceosPill"), tourBtn: $("tourBtn"),
+  stage: $("stage"), voiceosPill: $("voiceosPill"), tourBtn: $("tourBtn"),
   replayBtn: $("replayBtn"), slowBtn: $("slowBtn"), muteBtn: $("muteBtn"), muteIcon: $("muteIcon"),
   speedBadge: $("speedBadge"), caption: $("caption"), dropHint: $("dropHint"),
   tour: $("tour"), tourStep: $("tourStep"), tourSay: $("tourSay"), tourHint: $("tourHint"),
@@ -29,7 +29,7 @@ const ui = {
   reply: $("reply"), replyLabel: $("replyLabel"), panelTitle: $("panelTitle"), statsBody: $("statsBody"),
   prevHead: $("prevHead"), history: $("history"),
   hotkey: $("hotkey"), capCtrl: $("capCtrl"), capAlt: $("capAlt"), voiceosStatus: $("voiceosStatus"),
-  transcript: $("transcript"), textForm: $("textForm"), textInput: $("textInput"), micBtn: $("micBtn"), chips: $("chips"),
+  transcript: $("transcript"), textForm: $("textForm"), textInput: $("textInput"), chips: $("chips"),
 };
 const tabs = [...document.querySelectorAll(".tab")];
 
@@ -370,6 +370,7 @@ function showExperiment(report, text, source, brain) {
     renderStats();
   }
   renderExperimentCard(report);
+  ui.stage.classList.add("comparing"); // the caption moves out of the verdict's way
   state.dirty = true;
   const say = report.say || report.headline;
   setReply(say, source === "voiceos" ? "VoiceOS says" : "PhysLab says");
@@ -396,6 +397,7 @@ function showGoal(sol, text, source, brain) {
   if (!sol?.scene) return failed(new Error("goal solution without a scene"));
   applyScene(keepOtherLabs(sanitizeScene(sol.scene, state.scene)));
   sol = { changed: [], sensitivity: [], ...sol };
+  ui.stage.classList.add("comparing");
   renderGoalCard(sol);
   const say = sol.say || (sol.ok ? `Done: ${sol.achievedText}.` : sol.reason || "That's the closest I can get.");
   setReply(say, source === "voiceos" ? "VoiceOS says" : "PhysLab says");
@@ -418,6 +420,7 @@ function showGoal(sol, text, source, brain) {
 
 function renderExperimentCard(report) {
   ui.experimentSection.hidden = false;
+  $("experimentHead").textContent = "Experiment";
   if (lab.compare?.renderExperimentCard) { lab.compare.renderExperimentCard(ui.experimentCard, report); return; }
   ui.experimentCard.replaceChildren(
     Object.assign(document.createElement("p"), { className: "exp-headline", textContent: report.headline }),
@@ -428,6 +431,7 @@ function renderExperimentCard(report) {
 
 function renderGoalCard(sol) {
   ui.experimentSection.hidden = false;
+  $("experimentHead").textContent = "Working backwards";
   if (lab.compare?.renderGoalCard) { lab.compare.renderGoalCard(ui.experimentCard, sol); return; }
   const line = (t, cls = "") => Object.assign(document.createElement("p"), { className: cls, textContent: t });
   ui.experimentCard.replaceChildren(
@@ -501,6 +505,7 @@ function keepOtherLabs(scene) {
 
 function applyScene(scene, { replayIfSame = true } = {}) {
   state.experiment = null; // any new run leaves the side-by-side comparison (the card stays in the notebook)
+  ui.stage.classList.remove("comparing");
   const type = scene.type;
   const leaving = state.scene.type;
   // Leaving a problem run before it lands: show its answer now instead of never.
@@ -1175,58 +1180,6 @@ function speak(msg) {
   } catch { /* speech unavailable */ }
 }
 
-// ---------- Speech in: browser mic (backup to VoiceOS) ----------
-const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec = null, listening = false, heard = "";
-
-function startListening() {
-  if (!SR || listening) return;
-  if ("speechSynthesis" in window) speechSynthesis.cancel();
-  heard = "";
-  try {
-    rec = new SR();
-    rec.lang = "en-US";
-    rec.interimResults = true;
-    rec.continuous = true;
-    rec.onresult = (e) => {
-      let s = "";
-      for (let i = 0; i < e.results.length; i++) s += e.results[i][0].transcript;
-      heard = s;
-      ui.transcript.textContent = s || "Listening…";
-      if (s) showStatusCaption("Listening…", s, "listening", 4000);
-    };
-    rec.onerror = (e) => {
-      if (e.error === "not-allowed" || e.error === "service-not-allowed") ui.transcript.textContent = "The microphone is blocked. Allow it in the address bar, or type instead.";
-      else if (e.error !== "no-speech" && e.error !== "aborted") ui.transcript.textContent = `The browser mic had a problem (${e.error}). Type instead.`;
-    };
-    rec.onend = () => {
-      listening = false;
-      ui.micBtn.classList.remove("listening");
-      ui.micBtn.querySelector(".mic-text").textContent = "Hold to talk";
-      const said = heard.trim();
-      heard = "";
-      if (said) handleCommand(said, "voice");
-    };
-    rec.start();
-    listening = true;
-    ui.micBtn.classList.add("listening");
-    ui.micBtn.querySelector(".mic-text").textContent = "Listening…";
-    ui.transcript.textContent = "Listening…";
-    ui.transcript.classList.add("live");
-  } catch (err) {
-    listening = false;
-    console.warn("Speech recognition failed to start:", err.message);
-  }
-}
-function stopListening() { if (rec && listening) rec.stop(); }
-
-if (!SR) {
-  ui.micBtn.disabled = true;
-  ui.micBtn.title = "The browser mic needs Chrome or Edge. VoiceOS (Ctrl + Alt) works in any browser.";
-}
-ui.micBtn.addEventListener("pointerdown", (e) => { e.preventDefault(); startListening(); });
-for (const ev of ["pointerup", "pointerleave", "pointercancel"]) ui.micBtn.addEventListener(ev, stopListening);
-
 // ---------- Keyboard ----------
 const held = { ctrl: false, alt: false };
 let hotkeyActive = false, thinkingTimer;
@@ -1255,22 +1208,15 @@ function renderHotkey() {
   }
 }
 
-const onControl = (e) => Boolean(e.target?.closest?.("button, a, summary, select, [role=tab], [role=button]"));
-
 window.addEventListener("keydown", (e) => {
   trackHotkey(e, true);
   if (editing() || ui.problemDialog.open || e.ctrlKey || e.altKey || e.metaKey) return;
-  if (e.code === "Space") {
-    if (onControl(e)) return; // Space still presses the focused button, tab or chip
-    e.preventDefault();
-    if (!e.repeat) startListening();
-  } else if (e.key === "r" || e.key === "R") replay();
+  if (e.key === "r" || e.key === "R") replay();
   else if (e.key === "s" || e.key === "S") toggleSlow();
   else if (e.key === "m" || e.key === "M") toggleMute();
 });
 window.addEventListener("keyup", (e) => {
   trackHotkey(e, false);
-  if (e.code === "Space" && !editing() && !onControl(e)) { e.preventDefault(); stopListening(); }
 });
 window.addEventListener("blur", () => { held.ctrl = held.alt = false; renderHotkey(); });
 
@@ -1280,6 +1226,7 @@ ui.experimentClear?.addEventListener("click", () => {
   state.dirty = true;
   ui.experimentSection.hidden = true;
   ui.experimentCard.replaceChildren();
+  ui.stage.classList.remove("comparing");
   reportState();
 });
 
@@ -1307,13 +1254,7 @@ ui.textForm.addEventListener("submit", (e) => {
   else handleCommand(v, "typed");
 });
 
-function updateBrainPill() {
-  ui.brain.className = `pill ${state.claude ? "on" : "warn"}`;
-  ui.brain.textContent = state.claude ? (state.usedFallback ? "Brain: Claude (offline backup used)" : "Brain: Claude") : "Brain: offline parser";
-  ui.brain.title = state.claude
-    ? "Claude interprets every command; the offline parser takes over if Claude is slow or unreachable."
-    : "No API key on the server: the built-in offline parser handles everything. Add ANTHROPIC_API_KEY to physics-sandbox/.env and restart to use Claude.";
-}
+function updateBrainPill() { /* the brain indicator was removed from the UI */ }
 
 // ---------- VoiceOS bridge ----------
 function snapshot() {
@@ -1350,7 +1291,7 @@ function flashVoiceOS() {
 function setVoiceOSStatus(connected) {
   state.voiceosConnected = connected;
   ui.hotkey.classList.toggle("connected", connected);
-  ui.voiceosStatus.textContent = connected ? "Connected. VoiceOS answers out loud." : "Not connected yet. The mic and text box still work.";
+  ui.voiceosStatus.textContent = connected ? "Connected. VoiceOS answers out loud." : "Not connected yet. You can type commands below.";
   ui.voiceosPill.textContent = connected ? "VoiceOS connected" : "VoiceOS offline";
   ui.voiceosPill.classList.toggle("on", connected);
 }

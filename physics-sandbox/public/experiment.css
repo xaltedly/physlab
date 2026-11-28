@@ -28,7 +28,7 @@
 .xp-table td:first-child { font: 700 19px/1 var(--hand); color: var(--pencil); width: 2.2em; }
 .xp-table tr.win td { font-weight: 700; }
 .xp-table tr.win td:first-child { color: var(--ink); }
-.xp-table tr.win td.out span { padding: 0 3px; margin-right: -3px; background: linear-gradient(transparent 50%, rgba(255, 225, 90, 0.85) 50%); }
+.xp-table tr.win td.out span { padding: 0 3px; margin-right: -3px; background: var(--marker); }
 
 .xp-why .xp-v { font-size: 15px; }
 .xp-sens { margin: 0; font-size: 14px; color: var(--pencil); padding-left: 10px; border-left: 2px solid var(--marker); }
