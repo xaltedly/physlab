@@ -149,6 +149,21 @@ async function interpretCommand({ utterance, currentScene, lastResults, previous
 }
 
 const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+// "Can you help me with this question?": a short spoken walkthrough of the pinned problem. VoiceOS reads it aloud,
+// so Claude only writes words; every number comes from the app's exact solver (answer + working).
+const HELP_SCHEMA = obj({ say: { type: "string" } });
+const HELP_SYSTEM = `You are a friendly physics tutor inside PhysLab. A student uploaded a textbook problem and asked for help. The app has already simulated it with exact formulas and gives you the problem, the quantity asked, the answer, the worked steps and the results.
+Write what the voice assistant will say out loud:
+- 3 to 4 short sentences, under 75 words, for a high school student.
+- Name the physics idea, walk through the key steps using ONLY numbers from the input (rounded to 3 significant figures), and finish with the final answer and its unit.
+- Plain spoken English: no markdown, lists, symbols, Greek letters or equations. Write "meters per second", "degrees", "kilograms", "squared", "times", "divided by".
+- Never invent or recompute a number that isn't given.`;
+
+async function helpWithProblem({ problem, asked, answer, working, results }) {
+  const payload = { problem, asked, answer, workedSteps: working, results };
+  return parseStructured(await betaRequest(HELP_SYSTEM, JSON.stringify(payload), HELP_SCHEMA, 600));
+}
+
 async function readProblem({ text, image, mediaType, note }) {
   const content = [];
   if (image) content.push({ type: "image", source: { type: "base64", media_type: mediaType, data: image } });
@@ -469,6 +484,29 @@ const server = http.createServer(async (req, res) => {
         } catch (err) {
           logClaudeError("command", err);
           return sendJson(res, 502, { error: "interpretation failed" });
+        }
+      }
+
+      case "POST /api/help": {
+        if (!client) return sendJson(res, 503, { error: "no ANTHROPIC_API_KEY on server" });
+        const body = await readJson(req, 50_000);
+        const text = (v, max) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+        const problem = text(body?.problem, 4000);
+        if (!problem) return sendJson(res, 400, { error: "problem is required" });
+        const started = Date.now();
+        try {
+          const result = await helpWithProblem({
+            problem,
+            asked: text(body.asked, 200),
+            answer: text(body.answer, 200),
+            working: Array.isArray(body.working) ? body.working.slice(0, 12).map((l) => text(l, 300)) : [],
+            results: body.results && typeof body.results === "object" ? body.results : null,
+          });
+          console.log(`[claude] ${Date.now() - started}ms help`);
+          return sendJson(res, 200, { say: text(result.say, 1200) });
+        } catch (err) {
+          logClaudeError("help", err);
+          return sendJson(res, 502, { error: "Couldn't write the help." });
         }
       }
 

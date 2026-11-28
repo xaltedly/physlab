@@ -317,7 +317,7 @@ function requireText(value: string, what: string, max: number): string {
   return text;
 }
 
-const server = new McpServer({ name: "physicsvoice", version: "2.2.0" });
+const server = new McpServer({ name: "physicsvoice", version: "2.2.1" });
 
 server.registerTool(
   "physics_command",

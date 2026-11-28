@@ -84,6 +84,8 @@ const calls: Array<[string, Record<string, unknown>, string?, string?]> = [
   ["physics_command", { command: "bake me a chocolate cake" }],
   // build_scenario: values the agent extracted itself (no LLM in PhysLab). Same soccer problem → same 43.3 m.
   ["build_scenario", { type: "projectile", speed: 18, angle: 35, height: 12, asked: "range", problemText: SOCCER }, "43.3"],
+  // Help with the pinned problem: simulate it, Claude writes a spoken walkthrough from the exact numbers.
+  ["physics_command", { command: "can you help me with this question?" }, "43.3"],
   ["build_scenario", { type: "incline", rampAngle: 25, mass: 5, friction: 0.15, length: 3 }],
   ["build_scenario", { type: "collision", mass1: 1200, velocity1: 15, mass2: 900, velocity2: 0, collisionType: "sticky" }, "8.57"],
   ["build_scenario", { type: "pendulum", length: "1.5", gravity: "1.62" }], // card edits can arrive as text
