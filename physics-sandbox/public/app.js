@@ -1056,6 +1056,7 @@ const CHIPS = {
   sandbox: ["Drop 10 balls", "Add 5 boxes", "Make everything super bouncy", "Moon gravity", "Clear everything"],
 };
 function renderChips() {
+  if (!ui.chips) return; // the example prompts row was removed from the dock
   const type = state.scene.type;
   const chips = CHIPS[type].map((label) => {
     const b = Object.assign(document.createElement("button"), { className: "chip", type: "button", textContent: label });
