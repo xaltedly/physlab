@@ -2,17 +2,54 @@
 // shimmering every frame), handwritten labels in Caveat, crisp ink lines where accuracy matters.
 import rough from "/vendor/rough.js";
 
+// Canvas colours come from the active theme's CSS tokens (style.css). The object is mutated in place on a theme
+// change, so every module that imported it sees the new values on its next draw. Defaults are the Chalkboard theme.
 export const COLORS = {
-  paper: "#F8FAFD",
-  grid: "#DCE5F0",
-  ink: "#1E2A44",
-  pencil: "#56637A",
-  faint: "#AEB9CC",
-  red: "#C62F38",
-  blue: "#2D6CDF",
-  marker: "#FFE15A",
-  leaf: "#237A50",
+  paper: "#1F2A26",
+  sheet: "#26332E",
+  grid: "#33443D",
+  ink: "#F2F0E6",
+  pencil: "#BFC6BC",
+  faint: "#7E8A82",
+  red: "#FF8A80",
+  blue: "#8EC5FF",
+  marker: "#FFF176",
+  leaf: "#A5E6A0",
+  amber: "#FFC46B",
+  heat: "#F5A54A",
+  halo: "rgba(38, 51, 46, 0.92)", // label halo: the sheet colour, slightly see-through
+  track: "#3A4842",               // empty part of a bar meter
 };
+
+const TOKENS = ["paper", "sheet", "grid", "ink", "pencil", "faint", "red", "blue", "marker", "leaf", "amber", "heat"];
+function rgb(hex) {
+  const h = hex.replace("#", "");
+  const f = h.length === 3 ? [...h].map((c) => c + c).join("") : h;
+  return [0, 2, 4].map((i) => parseInt(f.slice(i, i + 2), 16));
+}
+function mix(a, b, t) {
+  const [x, y] = [rgb(a), rgb(b)];
+  return "#" + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, "0")).join("");
+}
+
+const listeners = new Set();
+/** Run fn after the theme's colours change (e.g. to rebuild cached drawings). */
+export function onColorsChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }
+
+/** Re-read the palette from the CSS custom properties on <html>. */
+export function refreshColors() {
+  if (typeof document === "undefined") return;
+  const css = getComputedStyle(document.documentElement);
+  for (const k of TOKENS) {
+    const v = css.getPropertyValue("--" + k).trim();
+    if (/^#[0-9a-f]{3,8}$/i.test(v)) COLORS[k] = v;
+  }
+  const [r, g, b] = rgb(COLORS.sheet);
+  COLORS.halo = `rgba(${r}, ${g}, ${b}, 0.92)`;
+  COLORS.track = mix(COLORS.sheet, COLORS.ink, 0.12);
+  listeners.forEach((fn) => fn(COLORS));
+}
+refreshColors();
 
 const HAND = '"Caveat", "Segoe Print", "Comic Sans MS", cursive';
 const UI = '"Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif';

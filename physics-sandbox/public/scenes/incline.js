@@ -26,7 +26,7 @@ export function drawIncline(S, sol, t) {
   const ke = 0.5 * sol.mass * v * v;
   const heat = sol.moving ? sol.frictionForce * d : 0;
   const total = Math.max(sol.mass * sol.g * sol.length * sin + sol.ke0, 1e-9);
-  [["Height energy", pe, COLORS.blue], ["Motion energy", ke, COLORS.red], ["Heat", heat, "#E59A2E"]].forEach(([name, val, color], i) => {
+  [["Height energy", pe, COLORS.blue], ["Motion energy", ke, COLORS.red], ["Heat", heat, COLORS.heat]].forEach(([name, val, color], i) => {
     const y = by + i * rowH;
     label(S, `${name}  ${sig(val)} J`, bx, y + 14, { size: narrow ? 13 : 15, color: COLORS.ink, weight: 400, hand: false, halo: false });
     bar(S, bx, y + 20, bw, narrow ? 10 : 12, val / total, color);

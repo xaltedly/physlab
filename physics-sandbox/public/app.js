@@ -5,7 +5,7 @@ import { DEFAULT_SCENE, TOPIC_NAMES, cloneScene, sanitizeScene, solve, baseRate,
 import { parseOffline, parseProblem, explainOffline, describeScene, looksLikeProblem } from "./parser.js";
 import { answerFor, workingFor, summarize, validAsked } from "./answers.js";
 import { SAMPLE_PROBLEMS } from "./problems.js";
-import { createSketch, COLORS } from "./sketch.js";
+import { createSketch, COLORS, refreshColors } from "./sketch.js";
 import { drawProjectile } from "./scenes/projectile.js";
 import { drawIncline } from "./scenes/incline.js";
 import { drawCollision } from "./scenes/collision.js";
@@ -70,6 +70,20 @@ state.results = solve(state.scene);
 state.byType[state.scene.type] = { scene: cloneScene(state.scene), results: state.results, prev: null };
 
 const S = createSketch(canvas);
+
+// ---------- theme ----------
+const THEMES = ["chalkboard", "blueprint", "projector", "graph", "notebook"];
+const themeSelect = document.getElementById("themeSelect");
+function setTheme(name, save = true) {
+  const theme = THEMES.includes(name) ? name : "chalkboard";
+  document.documentElement.dataset.theme = theme;
+  if (themeSelect) themeSelect.value = theme;
+  if (save) { try { localStorage.setItem("physlab-theme", theme); } catch {} }
+  refreshColors();
+  state.dirty = true;
+}
+setTheme(document.documentElement.dataset.theme, false);
+themeSelect?.addEventListener("change", () => setTheme(themeSelect.value));
 let sandbox = null;
 import("./sandbox.js")
   .then((m) => {
@@ -630,7 +644,7 @@ async function snapFromScreen() {
 
 const editing = () => {
   const el = document.activeElement;
-  return el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable);
+  return el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable);
 };
 
 window.addEventListener("paste", (e) => {
@@ -723,7 +737,7 @@ function statRows(r) {
       ["Time", r.holds ? "–" : u(r.time, "s")], ["Friction force", u(r.frictionForce, "N")], ["Heat", u(r.heat, "J")],
     ];
     case "collision": return [
-      [`${sw(COLORS.red)}Red mass`, u(r.m1, "kg")], [`${sw(COLORS.blue)}Blue mass`, u(r.m2, "kg")],
+      [`${sw("var(--red)")}Red mass`, u(r.m1, "kg")], [`${sw("var(--blue)")}Blue mass`, u(r.m2, "kg")],
       ["Bounciness", r.e === 0 ? "sticky" : r.e >= 1 ? "elastic" : sig(r.e)],
       ["Red velocity", `${sig(r.v1)} → ${r.collides ? sig(r.v1f) : "–"}`], ["Blue velocity", `${sig(r.v2)} → ${r.collides ? sig(r.v2f) : "–"}`],
       ["Momentum", `${sig(r.p)} → ${sig(r.collides ? r.pf : r.p)}`], ["KE lost", r.collides ? `${sig(r.keLost)} J (${sig(r.keLostPct, 2)}%)` : "–"],

@@ -85,7 +85,7 @@ export function drawCollision(S, sol, t) {
     const bodyTop = trackY - 14 - h;
     S.rect(left, bodyTop, cartW, h, { seed, fill: color, fillStyle: "hachure", hachureGap: 5, fillWeight: 1.6, stroke: COLORS.ink, strokeWidth: 1.8 });
     for (const [i, wx] of [left + cartW * 0.27, left + cartW * 0.73].entries()) {
-      S.circle(wx, trackY - 7, 14, { seed: seed + 10 + i, fill: "#FFFFFF", fillStyle: "solid", stroke: COLORS.ink, strokeWidth: 1.6 });
+      S.circle(wx, trackY - 7, 14, { seed: seed + 10 + i, fill: COLORS.sheet, fillStyle: "solid", stroke: COLORS.ink, strokeWidth: 1.6 });
     }
     // a light leader from a raised label down to its cart
     if (labelRow < bodyTop - 70) S.ink([[sx(x), labelRow + 6], [sx(x), bodyTop - 6]], { color, width: 1.2, dash: [2, 5], alpha: 0.7 });
@@ -110,7 +110,7 @@ export function drawCollision(S, sol, t) {
     const cy = trackY - 14 - Math.min(cartH(sol.m1), cartH(sol.m2)) / 2;
     for (let i = 0; i < 9; i++) {
       const a = (i / 9) * Math.PI * 2 + 0.3;
-      S.ink([[cx + Math.cos(a) * 14, cy + Math.sin(a) * 14], [cx + Math.cos(a) * (14 + 26 * kk), cy + Math.sin(a) * (14 + 26 * kk)]], { color: "#E59A2E", width: 2.6, alpha: kk });
+      S.ink([[cx + Math.cos(a) * 14, cy + Math.sin(a) * 14], [cx + Math.cos(a) * (14 + 26 * kk), cy + Math.sin(a) * (14 + 26 * kk)]], { color: COLORS.heat, width: 2.6, alpha: kk });
     }
   }
 

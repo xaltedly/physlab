@@ -26,7 +26,7 @@ export function label(S, str, x, y, { size = 18, color = COLORS.ink, align = "le
   const yy = clamp ? Math.max(EDGE + asc, Math.min(H - EDGE, y)) : y;
   if (halo) {
     ctx.lineJoin = "round";
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
+    ctx.strokeStyle = COLORS.halo;
     ctx.lineWidth = Math.max(4, size * 0.28);
     ctx.strokeText(str, x0, yy);
   }
@@ -74,7 +74,7 @@ export function hud(S, left = [], right = []) {
 
 /** Horizontal bar meter used for energy and momentum. */
 export function bar(S, x, y, w, h, frac, color) {
-  S.ctx.fillStyle = "#E8EEF6";
+  S.ctx.fillStyle = COLORS.track;
   S.ctx.fillRect(x, y, w, h);
   S.ctx.fillStyle = color;
   S.ctx.fillRect(x, y, w * Math.min(1, Math.max(0, frac)), h);

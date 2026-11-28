@@ -11,6 +11,10 @@
   <link rel="stylesheet" href="/vendor/fonts/caveat/600.css" />
   <link rel="stylesheet" href="/vendor/fonts/caveat/700.css" />
   <link rel="stylesheet" href="style.css" />
+  <script>
+    // Apply the saved theme before first paint so the page never flashes the default.
+    try { const t = localStorage.getItem("physlab-theme"); if (t) document.documentElement.dataset.theme = t; } catch {}
+  </script>
   <script src="/vendor/matter.js" defer></script>
 </head>
 <body>
@@ -37,6 +41,15 @@
     <div class="status">
       <span id="voiceosPill" class="pill" title="Lights up while the VoiceOS integration is running">VoiceOS: checking</span>
       <span id="brain" class="pill" title="What turns your words into experiments">Brain: checking</span>
+      <label class="theme-pick" for="themeSelect">Theme
+        <select id="themeSelect">
+          <option value="chalkboard">Chalkboard</option>
+          <option value="blueprint">Blueprint</option>
+          <option value="projector">Projector-safe</option>
+          <option value="graph">Graph paper</option>
+          <option value="notebook">Lab notebook</option>
+        </select>
+      </label>
       <button id="tourBtn" class="btn btn-quiet" type="button" aria-pressed="false">Guided demo</button>
     </div>
   </header>
