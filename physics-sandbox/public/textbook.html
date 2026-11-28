@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Practice problems</title>
+<meta name="description" content="Chapter review worksheet: motion, forces, momentum and oscillations.">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20rx='6'%20fill='%23F8FAFD'/%3E%3Cpath%20d='M6%2010h20M6%2016h20M6%2022h14'%20stroke='%23DCE5F0'%20stroke-width='2'/%3E%3Crect%20x='5'%20y='12'%20width='14'%20height='8'%20rx='2'%20fill='%23FFE15A'/%3E%3Ccircle%20cx='23'%20cy='22'%20r='4'%20fill='%232D6CDF'/%3E%3Cpath%20d='M8%2026c4-12%2010-16%2015-4'%20fill='none'%20stroke='%231E2A44'%20stroke-width='2'%20stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/vendor/fonts/atkinson/400.css">
+<link rel="stylesheet" href="/vendor/fonts/atkinson/700.css">
+<link rel="stylesheet" href="/vendor/fonts/caveat/600.css">
+<style>
+  :root {
+    --paper: #F8FAFD;
+    --grid: #DCE5F0;
+    --ink: #1E2A44;
+    --pencil: #56637A;
+    --blue: #2D6CDF;
+    --marker: #FFE15A;
+    --rule: #C9D4E3;
+    --sans: "Atkinson Hyperlegible", system-ui, sans-serif;
+    --hand: "Caveat", "Atkinson Hyperlegible", cursive;
+  }
+
+  * { box-sizing: border-box; }
+
+  html {
+    background-color: var(--paper);
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 17px;
+    line-height: 1.6;
+    background-color: var(--paper);
+    background-image:
+      linear-gradient(to right, var(--grid) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+    background-size: 24px 24px;
+    background-position: -1px -1px;
+  }
+
+  .sheet {
+    max-width: calc(68ch + 48px);
+    margin: 0 auto;
+    padding: 56px 24px 96px;
+  }
+
+  /* header */
+  .sheet-head {
+    padding-bottom: 20px;
+    border-bottom: 2px solid var(--ink);
+  }
+  .eyebrow-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px 24px;
+    margin-bottom: 12px;
+  }
+  .worksheet-label {
+    margin: 0;
+    color: var(--pencil);
+    font-size: 16px;
+  }
+  .app-link {
+    color: var(--blue);
+    font-weight: 700;
+    font-size: 16px;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 3px;
+    border-radius: 4px;
+  }
+  .app-link:hover { text-decoration-thickness: 3px; }
+
+  h1 {
+    margin: 0;
+    font-size: 42px;
+    line-height: 1.15;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .subtitle {
+    margin: 6px 0 0;
+    font-size: 20px;
+    color: var(--ink);
+  }
+  .hint {
+    margin: 16px 0 0;
+    color: var(--pencil);
+    font-size: 16px;
+  }
+  .hint kbd {
+    font-family: var(--sans);
+    font-size: 0.92em;
+    font-weight: 700;
+    color: var(--ink);
+    padding: 0 5px;
+    border: 1px solid var(--rule);
+    border-bottom-width: 2px;
+    border-radius: 4px;
+    background: var(--paper);
+    white-space: nowrap;
+  }
+
+  /* problems */
+  .problems {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .problem {
+    padding: 28px 0 30px;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .problem-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 16px;
+    margin: 0 0 8px;
+  }
+
+  .num {
+    position: relative;
+    display: inline-block;
+    font-family: var(--hand);
+    font-weight: 600;
+    font-size: 40px;
+    line-height: 1;
+    padding: 0 8px;
+    margin-left: -8px;
+    color: var(--ink);
+    z-index: 0;
+  }
+  /* highlighter swipe */
+  .num::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: -2px;
+    top: 42%;
+    bottom: 2%;
+    background: var(--marker);
+    border-radius: 3px 10px 4px 12px / 6px 4px 8px 5px;
+    transform: rotate(-2deg) skewX(-6deg);
+    z-index: -1;
+  }
+
+  .problem-title {
+    margin: 0;
+    font-size: 22px;
+    line-height: 1.3;
+    font-weight: 700;
+  }
+  .topic {
+    margin: 0 0 10px;
+    color: var(--pencil);
+    font-size: 16px;
+  }
+
+  .problem-text {
+    margin: 0;
+    font-size: 19px;
+    line-height: 1.6;
+    max-width: 68ch;
+  }
+
+  .copy-btn {
+    margin-top: 16px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 8px 18px;
+    font: inherit;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--blue);
+    background: var(--paper);
+    border: 2px solid var(--blue);
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+  .copy-btn svg { width: 18px; height: 18px; flex: none; }
+  .copy-btn:hover { background: #E8F0FC; }
+  .copy-btn:active { background: #D6E4FA; }
+  .copy-btn.is-copied {
+    background: var(--blue);
+    color: #FFFFFF;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--blue);
+    outline-offset: 3px;
+  }
+  .copy-btn:focus-visible { outline-offset: 3px; }
+
+  .empty {
+    padding: 28px 0;
+    color: var(--pencil);
+    font-size: 19px;
+  }
+
+  .sheet-foot {
+    margin-top: 28px;
+    color: var(--pencil);
+    font-size: 15px;
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px; height: 1px;
+    padding: 0; margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  @media (max-width: 600px) {
+    .sheet { padding: 32px 16px 64px; }
+    h1 { font-size: 34px; }
+    .subtitle { font-size: 18px; }
+    .num { font-size: 36px; }
+    .problem-title { font-size: 20px; }
+    .copy-btn { width: 100%; justify-content: center; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      transition: none !important;
+      animation: none !important;
+    }
+  }
+</style>
+</head>
+<body>
+<main class="sheet">
+  <header class="sheet-head">
+    <div class="eyebrow-row">
+      <p class="worksheet-label">Physics worksheet</p>
+      <a class="app-link" href="/">Open PhysicsVoice</a>
+    </div>
+    <h1>Practice problems</h1>
+    <p class="subtitle">Chapter review: motion, forces, momentum and oscillations</p>
+    <p class="hint">Copy a problem, then in PhysicsVoice press <kbd>Ctrl+V</kbd>, or hold <kbd>Ctrl + Alt</kbd> and say “simulate the problem on my screen”.</p>
+  </header>
+
+  <ol class="problems" id="problems" aria-label="Problems"></ol>
+
+  <p class="sheet-foot">Use g = 9.81 m/s² unless a problem says otherwise. Ignore air resistance.</p>
+  <p class="sr-only" id="status" role="status" aria-live="polite"></p>
+</main>
+
+<script type="module">
+  import { SAMPLE_PROBLEMS } from "./problems.js";
+
+  const TOPIC_LABELS = {
+    projectile: "Projectile motion",
+    incline: "Forces on an incline",
+    collision: "Momentum and collisions",
+    pendulum: "Oscillations",
+  };
+
+  const COPY_ICON =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>';
+  const CHECK_ICON =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+
+  const list = document.getElementById("problems");
+  const status = document.getElementById("status");
+
+  function topicLabel(topic) {
+    if (!topic) return "";
+    if (TOPIC_LABELS[topic]) return TOPIC_LABELS[topic];
+    const s = String(topic).replace(/[-_]+/g, " ");
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text != null) node.textContent = text;
+    return node;
+  }
+
+  function setButton(btn, copied) {
+    btn.classList.toggle("is-copied", copied);
+    btn.innerHTML = (copied ? CHECK_ICON : COPY_ICON) + "<span>" + (copied ? "Copied" : "Copy problem") + "</span>";
+  }
+
+  function fallbackCopy(textNode) {
+    const sel = window.getSelection();
+    if (!sel) return false;
+    const range = document.createRange();
+    range.selectNodeContents(textNode);
+    sel.removeAllRanges();
+    sel.addRange(range);
+    let ok = false;
+    try {
+      ok = document.execCommand("copy");
+    } catch {
+      ok = false;
+    }
+    sel.removeAllRanges();
+    return ok;
+  }
+
+  async function copyProblem(problem, textNode, btn) {
+    let ok = false;
+    if (navigator.clipboard && window.isSecureContext) {
+      try {
+        await navigator.clipboard.writeText(problem.text);
+        ok = true;
+      } catch {
+        ok = false;
+      }
+    }
+    if (!ok) ok = fallbackCopy(textNode);
+
+    if (ok) {
+      clearTimeout(btn._resetTimer);
+      setButton(btn, true);
+      status.textContent = "Problem " + problem.id + " copied.";
+      btn._resetTimer = setTimeout(() => {
+        setButton(btn, false);
+        status.textContent = "";
+      }, 2000);
+    } else {
+      // Leave the text selected so the presenter can press Ctrl+C.
+      const sel = window.getSelection();
+      if (sel) {
+        const range = document.createRange();
+        range.selectNodeContents(textNode);
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+      status.textContent = "Couldn't copy automatically. The problem text is selected; press Ctrl+C.";
+    }
+  }
+
+  function render(problems) {
+    if (!Array.isArray(problems) || problems.length === 0) {
+      list.appendChild(el("li", "empty", "No problems to show yet."));
+      return;
+    }
+    for (const problem of problems) {
+      const item = el("li", "problem");
+      item.id = "problem-" + String(problem.id).replace(/[^\w-]/g, "-");
+
+      const head = el("h2", "problem-head");
+      const num = el("span", "num", String(problem.id));
+      const title = el("span", "problem-title", problem.title || "");
+      head.append(num, title);
+
+      const topic = el("p", "topic", topicLabel(problem.topic));
+      const text = el("p", "problem-text", problem.text);
+
+      const btn = el("button", "copy-btn");
+      btn.type = "button";
+      btn.setAttribute("aria-label", "Copy problem " + problem.id);
+      setButton(btn, false);
+      btn.addEventListener("click", () => copyProblem(problem, text, btn));
+
+      item.append(head);
+      if (topic.textContent) item.append(topic);
+      item.append(text, btn);
+      list.appendChild(item);
+    }
+  }
+
+  render(SAMPLE_PROBLEMS);
+</script>
+</body>
+</html>

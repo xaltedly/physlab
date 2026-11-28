@@ -4,79 +4,148 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>PhysicsVoice</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet" />
+  <meta name="description" content="Say a physics experiment or show a textbook problem, and watch it run with the real numbers." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23F8FAFD'/%3E%3Cpath d='M5 25 Q16 -2 27 25' fill='none' stroke='%231E2A44' stroke-width='2.4' stroke-linecap='round'/%3E%3Ccircle cx='21.5' cy='12' r='4' fill='%23E0464E'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/vendor/fonts/atkinson/400.css" />
+  <link rel="stylesheet" href="/vendor/fonts/atkinson/700.css" />
+  <link rel="stylesheet" href="/vendor/fonts/caveat/600.css" />
+  <link rel="stylesheet" href="/vendor/fonts/caveat/700.css" />
   <link rel="stylesheet" href="style.css" />
+  <script src="/vendor/matter.js" defer></script>
 </head>
 <body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z M5 11a7 7 0 0 0 14 0 M12 18v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-replay" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-slow" viewBox="0 0 24 24"><path d="M3 15c0-4 3.5-7 8-7s8 3 8 7H3Zm16 0h2M7 15v3m8-3v3M19 12l2-2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4Zm13 0a4 4 0 0 1 0 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4Zm13 1 4 4m0-4-4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-paste" viewBox="0 0 24 24"><path d="M9 4h6v3H9zM7 5.5H5v15h14v-15h-2M8.5 12h7M8.5 16h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-snap" viewBox="0 0 24 24"><path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3M9 12a3 3 0 1 0 6 0 3 3 0 0 0-6 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.5C6.5 4.5 9.5 4.5 12 6c2.5-1.5 5.5-1.5 8-.5v13c-2.5-1-5.5-1-8 .5-2.5-1.5-5.5-1.5-8-.5v-13ZM12 6v13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  </svg>
+
   <header class="topbar">
-    <div class="brand">
-      <span class="logo" aria-hidden="true">◉</span>
-      <h1>PhysicsVoice</h1>
-      <span class="tagline">Ask “what if?” out loud.</span>
-    </div>
-    <div class="controls">
-      <span id="voiceosPill" class="pill" title="Lights up when VoiceOS sends a command">VoiceOS: waiting</span>
-      <span id="brain" class="pill" title="Which brain interprets your commands">Brain: …</span>
-      <button id="tourBtn" class="btn" title="Step-by-step demo script">🎬 Guided demo</button>
-      <button id="replayBtn" class="btn ghost" title="Replay (R)">↻ Replay</button>
-      <button id="slowBtn" class="btn ghost" aria-pressed="false" title="Toggle slow motion (S)">🐢 Slow-mo</button>
-      <button id="muteBtn" class="btn ghost" aria-pressed="false" title="Mute browser speech and sound effects (M)">🔊 Sound on</button>
+    <a class="wordmark" href="/" aria-label="PhysicsVoice home">PhysicsVoice</a>
+    <nav class="tabs" role="tablist" aria-label="Labs">
+      <button class="tab" role="tab" data-topic="projectile">Projectile</button>
+      <button class="tab" role="tab" data-topic="incline">Ramp</button>
+      <button class="tab" role="tab" data-topic="collision">Collision</button>
+      <button class="tab" role="tab" data-topic="pendulum">Pendulum</button>
+      <button class="tab" role="tab" data-topic="sandbox">Sandbox</button>
+    </nav>
+    <div class="status">
+      <span id="voiceosPill" class="pill" title="Lights up while the VoiceOS integration is running">VoiceOS: checking</span>
+      <span id="brain" class="pill" title="What turns your words into experiments">Brain: checking</span>
+      <button id="tourBtn" class="btn btn-quiet" type="button" aria-pressed="false">Guided demo</button>
     </div>
   </header>
 
   <main class="layout">
-    <section class="stage">
-      <canvas id="canvas" aria-label="Physics simulation"></canvas>
-      <div id="banner" class="banner" hidden></div>
-      <div id="speedBadge" class="speed-badge" hidden>0.25×</div>
+    <section class="stage" id="stage" aria-label="Simulation">
+      <canvas id="canvas" role="img" aria-label="Physics simulation" aria-describedby="reply"></canvas>
+      <div class="stage-tools">
+        <button id="replayBtn" class="icon-btn" type="button" title="Replay (R)" aria-label="Replay"><svg><use href="#i-replay"/></svg></button>
+        <button id="slowBtn" class="icon-btn" type="button" title="Slow motion (S)" aria-label="Slow motion" aria-pressed="false"><svg><use href="#i-slow"/></svg></button>
+        <button id="muteBtn" class="icon-btn" type="button" title="Mute (M)" aria-label="Mute" aria-pressed="false"><svg><use id="muteIcon" href="#i-sound"/></svg></button>
+      </div>
+      <div id="speedBadge" class="speed-badge" hidden></div>
       <div id="caption" class="caption" hidden></div>
+      <div id="dropHint" class="drop-hint" hidden>Drop the problem here</div>
     </section>
 
-    <aside class="panel">
+    <aside class="margin" aria-label="Notebook">
       <div id="tour" class="tour" hidden>
-        <div class="tour-head"><span id="tourStep">Step 1 of 7</span><button id="tourClose" class="tour-x" aria-label="Close guided demo">✕</button></div>
-        <div class="tour-label">Hold Ctrl + Alt and say (or press Run)</div>
+        <div class="tour-head">
+          <span id="tourStep"></span>
+          <button id="tourClose" class="link-btn" type="button">Close</button>
+        </div>
+        <p class="tour-label">Hold Ctrl + Alt and say, or press Run:</p>
         <p id="tourSay" class="tour-say"></p>
         <p id="tourHint" class="tour-hint"></p>
         <div class="tour-actions">
-          <button id="tourRun" class="btn">▶ Run</button>
-          <button id="tourBack" class="btn ghost">← Back</button>
-          <button id="tourNext" class="btn ghost">Next →</button>
+          <button id="tourRun" class="btn" type="button">Run</button>
+          <button id="tourBack" class="btn btn-quiet" type="button">Back</button>
+          <button id="tourNext" class="btn btn-quiet" type="button">Next</button>
         </div>
       </div>
-      <div class="reply">
-        <div class="reply-label" id="replyLabel">PhysicsVoice says</div>
-        <p id="reply">Hold Ctrl + Alt and talk to VoiceOS, or press 🎬 Guided demo.</p>
-      </div>
-      <h2 id="panelTitle">Experiment</h2>
-      <table class="stats">
-        <thead><tr><th></th><th>This run</th><th id="prevHead">Previous</th></tr></thead>
-        <tbody id="statsBody"></tbody>
-      </table>
-      <div class="history-label">Your commands</div>
-      <ol id="history" class="history"></ol>
+
+      <section id="problemCard" class="problem" aria-labelledby="problemHead">
+        <div class="section-head">
+          <h2 id="problemHead">Problem</h2>
+          <button id="problemClear" class="link-btn" type="button" hidden>Clear</button>
+        </div>
+        <div id="problemEmpty" class="problem-empty">
+          <p>Paste a textbook problem (Ctrl+V), drop a screenshot here, or snap one from your screen.</p>
+          <div class="problem-actions">
+            <button id="problemPasteBtn" class="btn btn-quiet" type="button"><svg><use href="#i-paste"/></svg>Type or paste</button>
+            <button id="problemSnapBtn" class="btn btn-quiet" type="button"><svg><use href="#i-snap"/></svg>Snap from screen</button>
+            <a class="btn btn-quiet" href="textbook.html" target="_blank" rel="noopener"><svg><use href="#i-book"/></svg>Sample problems</a>
+          </div>
+        </div>
+        <div id="problemBody" hidden>
+          <p id="problemText" class="problem-text"></p>
+          <p class="problem-asked"><span id="problemAsked"></span></p>
+          <p id="problemAnswer" class="problem-answer" aria-live="polite"></p>
+          <p id="problemNote" class="problem-note"></p>
+          <button id="workingBtn" class="link-btn" type="button" aria-expanded="false" aria-controls="working">Show working</button>
+          <ol id="working" class="working" hidden></ol>
+        </div>
+      </section>
+
+      <section class="reply" aria-live="polite">
+        <h2 id="replyLabel">PhysicsVoice says</h2>
+        <p id="reply">Hold Ctrl + Alt and ask VoiceOS for an experiment, or press Guided demo.</p>
+      </section>
+
+      <section>
+        <h2 id="panelTitle">Numbers</h2>
+        <table class="stats">
+          <thead><tr><th scope="col"><span class="sr-only">Quantity</span></th><th scope="col">This run</th><th scope="col" id="prevHead">Before</th></tr></thead>
+          <tbody id="statsBody"></tbody>
+        </table>
+      </section>
+
+      <section>
+        <h2>Your commands</h2>
+        <ol id="history" class="history"></ol>
+      </section>
     </aside>
   </main>
 
   <footer class="dock">
-    <div id="hotkey" class="hotkey" aria-live="polite">
-      <div class="keys"><span class="keycap" id="capCtrl">Ctrl</span><span class="plus">+</span><span class="keycap" id="capAlt">Alt</span></div>
-      <div class="hotkey-title">Hold &amp; talk to VoiceOS</div>
-      <div id="voiceosStatus" class="hotkey-status">Waiting for VoiceOS…</div>
+    <div id="hotkey" class="hotkey">
+      <div class="keys" aria-hidden="true"><kbd id="capCtrl">Ctrl</kbd><span class="plus">+</span><kbd id="capAlt">Alt</kbd></div>
+      <div>
+        <p class="hotkey-title">Hold and ask VoiceOS</p>
+        <p id="voiceosStatus" class="hotkey-status">Checking for VoiceOS…</p>
+      </div>
     </div>
     <div class="input-col">
-      <div id="transcript" class="transcript" aria-live="polite">Hold <kbd>Ctrl</kbd> + <kbd>Alt</kbd>, ask a physics question, and VoiceOS answers out loud.</div>
-      <form id="textForm" class="text-form">
-        <input id="textInput" type="text" placeholder="Backup: type a command and press Enter" autocomplete="off" />
+      <p id="transcript" class="transcript">Try “launch a ball at 20 meters per second at 45 degrees”.</p>
+      <form id="textForm" class="text-form" autocomplete="off">
+        <label for="textInput" class="sr-only">Type a command</label>
+        <input id="textInput" type="text" placeholder="Or type a command and press Enter" />
         <button class="btn" type="submit">Run</button>
-        <button id="micBtn" class="btn ghost mic-small" type="button" aria-label="Browser mic: hold to talk" title="Backup: browser mic (hold, or hold Space)">
-          <span aria-hidden="true">🎙</span> <span class="mic-text">Browser mic</span>
+        <button id="micBtn" class="btn btn-quiet mic" type="button" title="Browser mic: hold this button, or hold Space">
+          <svg><use href="#i-mic"/></svg><span class="mic-text">Hold to talk</span>
         </button>
       </form>
-      <div class="chips" id="chips"></div>
+      <div class="chips" id="chips" role="group" aria-label="Examples"></div>
     </div>
   </footer>
+
+  <dialog id="problemDialog" class="dialog" aria-labelledby="problemDialogTitle">
+    <form method="dialog" id="problemForm">
+      <h2 id="problemDialogTitle">Type or paste a problem</h2>
+      <label for="problemInput" class="sr-only">Problem text</label>
+      <textarea id="problemInput" rows="7" placeholder="A ball is kicked at 18 m/s, 35° above the horizontal, from the top of a 12 m cliff. How far from the base does it land?"></textarea>
+      <div class="dialog-actions">
+        <button class="btn btn-quiet" value="cancel" type="submit" formnovalidate>Cancel</button>
+        <button id="problemSubmit" class="btn" value="ok" type="submit">Simulate it</button>
+      </div>
+    </form>
+  </dialog>
 
   <script type="module" src="app.js"></script>
 </body>

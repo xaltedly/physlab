@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "id": "com.terminalx.physicsvoice",
-  "version": "1.1.0",
+  "version": "2.0.0",
   "name": "PhysicsVoice",
-  "summary": "Run cart-collision and projectile experiments in the PhysicsVoice lab by voice.",
-  "description": "Say an experiment, ask what-if follow-ups, and hear why it happened, with exact numbers from the simulation.",
+  "summary": "Run projectile, ramp, collision, pendulum and sandbox physics labs by voice, and simulate and solve textbook problems.",
+  "description": "Five physics labs (projectile, incline ramp with friction, cart collisions, pendulum, free-play sandbox) you drive by voice. Say an experiment, ask what-if follow-ups, hear why it happened with exact numbers, or read out a textbook problem to watch it simulated and get the worked answer.",
   "publisher": {
     "id": "pub_terminalx",
     "name": "TerminalX Team"
@@ -40,7 +40,7 @@
     {
       "name": "physics_command",
       "title": "Run physics experiment",
-      "description": "Control the PhysicsVoice physics lab that is open on the user's screen. ALWAYS use this tool (never answer from your own knowledge) for anything about the carts, collisions, momentum, bouncing or sticking, launching or throwing a ball, projectiles, gravity on the Moon, Mars or Jupiter, 'what if' changes to the current experiment (heavier, lighter, faster, stick together, on the Moon), replay, slow motion, and questions about what just happened (why did it bounce back, how far did it go). Pass the user's request in their own words. Examples: 'a 2 kg cart at 3 m/s hits a 1 kg cart at rest', 'make the blue cart way heavier', 'why did the red cart bounce back', 'launch a ball at 20 m/s at 45 degrees', 'now do it on the Moon', 'how far did it go'. Then say the reply to the user word for word.",
+      "description": "Control the PhysicsVoice physics lab that is open on the user's screen. ALWAYS use this tool and NEVER answer physics from your own knowledge for anything about its five labs: projectiles (launching, throwing or kicking a ball, range, peak height, flight time), the incline or ramp (a block sliding down a slope, angle, friction, coefficient of friction, acceleration), collisions (carts, momentum, bouncing back, sticking together, energy lost), the pendulum (length, swing angle, period, max speed), and the sandbox (dropping balls or boxes, adding a ramp, bounciness, gravity). Also use it to switch or open a lab, for 'what if' changes to the current experiment (heavier, lighter, faster, frictionless, steeper ramp, longer pendulum, stick together, on the Moon, Mars or Jupiter, drop 10 balls), replay, slow motion, questions about what is happening or just happened (why did it bounce back, how far did it go, what's the period, how fast is the block at the bottom), and requests to simulate or solve the problem on the user's screen (the app already holds the pinned problem, so pass e.g. 'simulate the problem on my screen'). Pass the user's request in their own words. Examples: 'a 2 kg cart at 3 m/s hits a 1 kg cart at rest', 'make the blue cart way heavier', 'why did the red cart bounce back', 'launch a ball at 20 m/s at 45 degrees', 'now do it on the Moon', 'put a 5 kg block on a 30 degree ramp with friction 0.2', 'what if the ramp is frictionless', 'swing a 2 meter pendulum from 20 degrees', 'what's the period', 'open the sandbox', 'drop 10 balls', 'solve the problem on my screen'. Then say the reply to the user word for word.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -55,9 +55,26 @@
       }
     },
     {
+      "name": "load_problem",
+      "title": "Solve physics problem",
+      "description": "Load a physics word problem into PhysicsVoice, which simulates it on screen and computes the answer with exact formulas. Use when the user reads out, dictates, or shows a physics word problem (textbook, worksheet, homework) and wants it simulated or solved. NEVER solve it from your own knowledge. Pass the FULL problem text with every number, unit and the question being asked. If the user says the problem is on their screen and you can see it, transcribe it into `problem`; if you cannot see it, call physics_command with 'simulate the problem on my screen' instead. Then say the reply to the user word for word.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "problem": {
+            "type": "string",
+            "description": "The full word problem, with all numbers, units and the question, e.g. 'A ball is kicked at 18 m/s, 35 degrees above the horizontal, from a 12 m cliff. How far from the base does it land?'"
+          }
+        },
+        "required": [
+          "problem"
+        ]
+      }
+    },
+    {
       "name": "get_experiment",
       "title": "Show experiment",
-      "description": "Read the current PhysicsVoice experiment and its results (velocities, momentum, energy lost, range, flight time). Use when the user asks what is on screen or for a specific number without changing anything.",
+      "description": "Read the current PhysicsVoice experiment and its results (for example velocities, momentum and energy lost for collisions; range and flight time for projectiles; acceleration and final speed on the ramp; period for the pendulum; ball and box counts in the sandbox), plus the pinned textbook problem and its answer if one is loaded. Use when the user asks what is on screen, for a specific number, or what the answer to the problem was, without changing anything. Answer with the numbers it returns; never work them out yourself.",
       "inputSchema": {
         "type": "object",
         "properties": {}
@@ -70,7 +87,12 @@
       "kilogram",
       "momentum",
       "projectile",
-      "elastic"
+      "pendulum",
+      "incline",
+      "friction",
+      "coefficient",
+      "newtons",
+      "sandbox"
     ]
   }
 }
