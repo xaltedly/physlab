@@ -7,7 +7,9 @@ import rough from "/vendor/rough.js";
 export const COLORS = {
   paper: "#1F2A26",
   sheet: "#26332E",
+  sky: "#2E3B36",
   grid: "#33443D",
+  rule: "#2D3B35",
   ink: "#F2F0E6",
   pencil: "#BFC6BC",
   faint: "#7E8A82",
@@ -21,7 +23,8 @@ export const COLORS = {
   track: "#3A4842",               // empty part of a bar meter
 };
 
-const TOKENS = ["paper", "sheet", "grid", "ink", "pencil", "faint", "red", "blue", "marker", "leaf", "amber", "heat"];
+const TOKENS = ["paper", "sheet", "sky", "grid", "rule", "ink", "pencil", "faint", "red", "blue", "marker", "leaf", "amber", "heat"];
+const isHex = (v) => /^#[0-9a-f]{3,8}$/i.test(v);
 function rgb(hex) {
   const h = hex.replace("#", "");
   const f = h.length === 3 ? [...h].map((c) => c + c).join("") : h;
@@ -42,7 +45,8 @@ export function refreshColors() {
   const css = getComputedStyle(document.documentElement);
   for (const k of TOKENS) {
     const v = css.getPropertyValue("--" + k).trim();
-    if (/^#[0-9a-f]{3,8}$/i.test(v)) COLORS[k] = v;
+    if (isHex(v)) COLORS[k] = v;
+    else if (k === "sky") COLORS.sky = mix(COLORS.sheet, COLORS.ink, 0.06); // most themes derive --sky with color-mix()
   }
   const [r, g, b] = rgb(COLORS.sheet);
   COLORS.halo = `rgba(${r}, ${g}, ${b}, 0.92)`;
@@ -51,8 +55,13 @@ export function refreshColors() {
 }
 refreshColors();
 
-const HAND = '"Caveat", "Segoe Print", "Comic Sans MS", cursive';
-const UI = '"Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif';
+/** Canvas UI labels use Atkinson Hyperlegible; "hand" labels use the Caveat handwriting. */
+export const FONT = '"Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif';
+export const HAND_FONT = '"Caveat", "Segoe Print", "Comic Sans MS", cursive';
+export const HAND_SCALE = 1;
+export function canvasFont(weight, size, hand = false) {
+  return `${weight} ${size}px ${hand ? HAND_FONT : FONT}`;
+}
 
 export function createSketch(canvas) {
   const ctx = canvas.getContext("2d");
@@ -77,10 +86,10 @@ export function createSketch(canvas) {
   S.poly = (pts, o = {}) => rc.polygon(pts, base(o));
   S.path = (pts, o = {}) => rc.linearPath(pts, base(o));
 
-  /** Handwritten label. */
+  /** Label sized like the old handwriting (see HAND_SCALE). */
   S.hand = (str, x, y, { size = 20, color = COLORS.ink, align = "left", weight = 600, baseline = "alphabetic" } = {}) => {
     ctx.fillStyle = color;
-    ctx.font = `${weight} ${size}px ${HAND}`;
+    ctx.font = canvasFont(weight, size, true);
     ctx.textAlign = align;
     ctx.textBaseline = baseline;
     ctx.fillText(str, x, y);
@@ -89,7 +98,7 @@ export function createSketch(canvas) {
   /** Plain UI label (numbers, axes). */
   S.text = (str, x, y, { size = 15, color = COLORS.pencil, align = "left", weight = 400, baseline = "alphabetic" } = {}) => {
     ctx.fillStyle = color;
-    ctx.font = `${weight} ${size}px ${UI}`;
+    ctx.font = canvasFont(weight, size);
     ctx.textAlign = align;
     ctx.textBaseline = baseline;
     ctx.fillText(str, x, y);
@@ -148,9 +157,9 @@ export function createSketch(canvas) {
     ctx.restore();
   };
 
-  /** Width of a handwritten label, for placing highlights. */
+  /** Width of a hand-sized label, for placing highlights. */
   S.handWidth = (str, size = 20, weight = 600) => {
-    ctx.font = `${weight} ${size}px ${HAND}`;
+    ctx.font = canvasFont(weight, size, true);
     return ctx.measureText(str).width;
   };
 

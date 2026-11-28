@@ -46,13 +46,16 @@ check((manifest.asr?.vocabulary?.length ?? 0) <= 10, "asr vocabulary is ≤ 10 t
 const SOCCER =
   "A soccer ball is kicked from the top of a 12 m cliff at 18 m/s, 35° above the horizontal. How far from the base of the cliff does it land?";
 
-// [tool, arguments, optional text the spoken reply must contain]
-const calls: Array<[string, Record<string, unknown>, string?]> = [
+// [tool, arguments, optional text the spoken reply must contain, optional expected action]
+const calls: Array<[string, Record<string, unknown>, string?, string?]> = [
   ["physics_command", { command: "A 2 kg cart at 3 m/s hits a 1 kg cart at rest" }],
   ["physics_command", { command: "make the blue cart way heavier" }],
   ["physics_command", { command: "why did the red cart bounce back?" }],
   ["physics_command", { command: "what if they stick together?" }],
   ["physics_command", { command: "launch a ball at 20 m/s at 45 degrees" }],
+  // Counterexample Engine and Reverse Physics, through the same tool VoiceOS calls.
+  ["physics_command", { command: "I think a heavier ball would go farther" }, undefined, "test_claim"],
+  ["physics_command", { command: "make it land 50 meters away" }, undefined, "reverse_goal"],
   ["physics_command", { command: "now do it on the moon" }],
   ["physics_command", { command: "put a 5 kilogram block on a 30 degree ramp with friction 0.2" }],
   ["physics_command", { command: "what if the ramp is frictionless" }],
@@ -65,7 +68,10 @@ const calls: Array<[string, Record<string, unknown>, string?]> = [
   ["get_experiment", {}],
   ["physics_command", { command: "bake me a chocolate cake" }],
 ];
-for (const [name, args, expect] of calls) {
+// Spoken replies must read cleanly aloud: no unit symbols, arrows, markup or leaked placeholders.
+const UNSPEAKABLE = /undefined|NaN|null|Infinity|\[object|m\/s|°|²|→|←|≈|×|[{}<>\[\]*#_|~^]/;
+
+for (const [name, args, expect, expectAction] of calls) {
   const label = args.command ? `"${args.command}"` : args.problem ? `"${String(args.problem).slice(0, 40)}…"` : "";
   try {
     const res: any = await client.callTool({ name, arguments: args });
@@ -83,6 +89,13 @@ for (const [name, args, expect] of calls) {
       blocks.length >= 1 && blocks.length <= 3 && iconsOk && replyOk,
       `${name} ${label} → ${data.action ?? "state"}: ${summary}${expect && !replyOk ? ` (expected reply to contain "${expect}")` : ""}`,
     );
+    if (expectAction) {
+      const reply = String(data.reply ?? "");
+      check(
+        data.action === expectAction && reply.trim().length > 0 && !UNSPEAKABLE.test(reply),
+        `${label} → action ${data.action} (expected ${expectAction}), speakable reply: "${reply}"${UNSPEAKABLE.test(reply) ? ` (contains "${reply.match(UNSPEAKABLE)?.[0]}")` : ""}`,
+      );
+    }
     if (name === "get_experiment") {
       const reply = String(data.reply ?? "");
       check(

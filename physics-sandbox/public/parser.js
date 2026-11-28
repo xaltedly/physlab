@@ -426,6 +426,10 @@ export function parseOffline(utterance, currentScene) {
   if (PROBLEM_REF.test(t) && /\b(simulate|solve|run|do|show|set up|try|load|work|animate|play|help|answer|figure out|read|check)\b|on my screen|this one/.test(t) && !UNIT_NUMBER.test(t)) {
     return { action: "solve_problem", scene: current, say: "" };
   }
+  // The product's key phrase: a student points at a question and says "Simulate this."
+  if (/^\s*(?:(?:please|can you|could you|hey|ok|okay|now)\s+)*(?:simulate|solve|animate|model)\s+(?:this|that|it)(?:\s+(?:for me|please|one|question))*[\s.]*$/.test(t)) {
+    return { action: "solve_problem", scene: current, say: "" };
+  }
   const isQuestion = STRONG_QUESTION.test(t) || (QUESTION.test(t) && PHYSICS_NOUN.test(t));
   if (isQuestion && !hasNumbers && !/\b(what if|what happens if|suppose|imagine)\b/.test(t) && !planetIn(t)) {
     return { action: "explain", scene: current, say: "" };

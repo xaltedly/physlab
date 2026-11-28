@@ -1,6 +1,6 @@
 import { TRACK, collisionPositions, collisionVelocities, sig } from "../physics.js";
 import { COLORS, niceStep } from "../sketch.js";
-import { bar, hud, isNarrow, label, labelWidth } from "./hud.js";
+import { VEC, bar, hud, isNarrow, isTiny, label, labelWidth, mathLabel, mathLabelWidth, vecGrow, vecSize, vector } from "./hud.js";
 
 function viewFor(sol) {
   let lo = Infinity, hi = -Infinity;
@@ -85,7 +85,7 @@ export function drawCollision(S, sol, t) {
     const bodyTop = trackY - 14 - h;
     S.rect(left, bodyTop, cartW, h, { seed, fill: color, fillStyle: "hachure", hachureGap: 5, fillWeight: 1.6, stroke: COLORS.ink, strokeWidth: 1.8 });
     for (const [i, wx] of [left + cartW * 0.27, left + cartW * 0.73].entries()) {
-      S.circle(wx, trackY - 7, 14, { seed: seed + 10 + i, fill: COLORS.sheet, fillStyle: "solid", stroke: COLORS.ink, strokeWidth: 1.6 });
+      S.circle(wx, trackY - 7, 14, { seed: seed + 10 + i, fill: COLORS.paper, fillStyle: "solid", stroke: COLORS.ink, strokeWidth: 1.6 });
     }
     // a light leader from a raised label down to its cart
     if (labelRow < bodyTop - 70) S.ink([[sx(x), labelRow + 6], [sx(x), bodyTop - 6]], { color, width: 1.2, dash: [2, 5], alpha: 0.7 });
@@ -103,14 +103,56 @@ export function drawCollision(S, sol, t) {
   drawCart(xb, sol.m2, vb, COLORS.blue, "B", 34, rowB);
   drawCart(xa, sol.m1, va, COLORS.red, "A", 33, row);
 
-  // impact burst
+  // impact burst (an orange "heat" key in COLORS is used if the palette has one, else the highlighter)
   if (sol.collides && Math.abs(t - sol.tc) < 0.3) {
     const kk = 1 - Math.abs(t - sol.tc) / 0.3;
     const cx = sx(TRACK.x1 + sol.v1 * sol.tc + TRACK.cartWidth / 2);
     const cy = trackY - 14 - Math.min(cartH(sol.m1), cartH(sol.m2)) / 2;
     for (let i = 0; i < 9; i++) {
       const a = (i / 9) * Math.PI * 2 + 0.3;
-      S.ink([[cx + Math.cos(a) * 14, cy + Math.sin(a) * 14], [cx + Math.cos(a) * (14 + 26 * kk), cy + Math.sin(a) * (14 + 26 * kk)]], { color: COLORS.heat, width: 2.6, alpha: kk });
+      S.ink([[cx + Math.cos(a) * 14, cy + Math.sin(a) * 14], [cx + Math.cos(a) * (14 + 26 * kk), cy + Math.sin(a) * (14 + 26 * kk)]], { color: COLORS.heat ?? COLORS.marker, width: 2.6, alpha: kk });
+    }
+  }
+
+  // Newton's third law: during contact each cart pushes the other equally hard, in opposite directions.
+  // The impulse J = m1|v1f - v1| (= m2|v2f - v2|) is the same on both; the arrows stay up briefly, then fade.
+  if (sol.collides) {
+    const dt = t - sol.tc;
+    const alpha = dt < -0.03 ? 0 : dt <= 0.45 ? 1 : Math.max(0, 1 - (dt - 0.45) / 0.5);
+    if (alpha > 0.02) {
+      const tiny = isTiny(S);
+      const J = sol.m1 * Math.abs(sol.v1f - sol.v1);
+      // longest when the bounce is perfect: J can be at most 2·μ·Δv (μ = reduced mass)
+      const Jmax = (2 * sol.m1 * sol.m2 * Math.abs(sol.v1 - sol.v2)) / (sol.m1 + sol.m2);
+      const frac = Math.min(1, J / Math.max(Jmax, 1e-9));
+      const grow = vecGrow(S);
+      const len = (tiny ? 26 : narrow ? 34 : 44 * grow) + (tiny ? 26 : narrow ? 36 : 56 * grow) * frac;
+      const size = vecSize(S);
+      // one line of action for the pair, at the middle of the shorter cart (where they touch)
+      const cy = trackY - 14 - Math.min(cartH(sol.m1), cartH(sol.m2)) / 2;
+      // A sits on the left and is pushed back (left); B on the right is pushed forward (right)
+      [[xa, -1, "A"], [xb, 1, "B"]].forEach(([x, dir, name]) => {
+        const cx = sx(x);
+        const tip = cx + dir * (cartW / 2 + len);
+        vector(S, cx, cy, tip, cy, { color: VEC.friction, width: tiny ? 3 : 3.6, head: 13, alpha, halo: true });
+        S.ctx.save();
+        S.ctx.globalAlpha = alpha;
+        const name1 = tiny ? "F" : `F on ${name}`, name2 = `J = ${sig(J)} N·s`;
+        const big = size + 2, small = size - 3;
+        const need = Math.max(mathLabelWidth(S, name1, { size: big }), tiny ? 0 : mathLabelWidth(S, name2, { size: small, weight: 600 })) + 12;
+        if (dir < 0 ? tip - need >= 8 : tip + need <= W - 8) {
+          // beyond the tip
+          const align = dir < 0 ? "right" : "left";
+          mathLabel(S, name1, tip + dir * 8, cy + big * 0.32, { size: big, color: VEC.friction, align });
+          if (!tiny) mathLabel(S, name2, tip + dir * 8, cy + big * 0.32 + small * 1.1, { size: small, color: VEC.friction, align, weight: 600 });
+        } else {
+          // no room past the tip (stage edge): above and below the arrow's outer half instead
+          const align = dir < 0 ? "left" : "right";
+          mathLabel(S, name1, tip, cy - 9, { size: big, color: VEC.friction, align });
+          if (!tiny) mathLabel(S, name2, tip, cy + small + 6, { size: small, color: VEC.friction, align, weight: 600 });
+        }
+        S.ctx.restore();
+      });
     }
   }
 

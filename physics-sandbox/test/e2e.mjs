@@ -18,6 +18,9 @@ const shots = process.env.E2E_SHOTS ? path.resolve(process.env.E2E_SHOTS) : path
 mkdirSync(shots, { recursive: true });
 const useClaude = process.argv.includes("--claude");
 const PORT = Number(process.env.E2E_PORT) || 5199;
+// Chips that state a prediction (Counterexample Engine) or a desired outcome (Reverse Physics).
+const CLAIM_CHIP = /^I think|right\?$|^If .+, .+ is lost$/i;
+const GOAL_CHIP = /^Make (it land|it reach|the period|the red cart stop)/i;
 const BASE = `http://localhost:${PORT}`;
 
 const BROWSERS = [
@@ -49,7 +52,7 @@ await new Promise((resolve, reject) => {
 });
 
 // A throwaway profile, so this works even while your normal Edge/Chrome is open.
-const userDataDir = mkdtempSync(path.join(os.tmpdir(), "physicsvoice-e2e-"));
+const userDataDir = mkdtempSync(path.join(os.tmpdir(), "physlab-e2e-"));
 let browser;
 try {
   browser = await puppeteer.launch({
@@ -88,7 +91,60 @@ try {
     type: window.physicsVoice.state.scene.type,
     reply: document.getElementById("reply").textContent,
     answer: document.getElementById("problemAnswer").textContent,
+    tag: window.physicsVoice.state.history[0]?.tag ?? "",
   }));
+  check((await page.title()) === "PhysLab", `page title is “${await page.title()}”`);
+  // The engines load lazily (dynamic import); wait until both have been fetched before clicking chips.
+  await page.waitForFunction(() => performance.getEntriesByType("resource").some((e) => /\/experiments\.js$/.test(e.name)) && performance.getEntriesByType("resource").some((e) => /\/reverse\.js$/.test(e.name)), { timeout: 10000 }).catch(() => {});
+  await new Promise((r) => setTimeout(r, 300));
+
+  // What the Counterexample Engine / Reverse Physics left behind.
+  const exState = () => page.evaluate(() => {
+    const ex = window.physicsVoice.state.experiment;
+    const sec = document.getElementById("experimentSection");
+    return {
+      ex: ex ? { t: ex.t, duration: ex.duration, playing: ex.playing, verdict: ex.report?.verdict, topic: ex.report?.topic, say: ex.report?.say, trials: ex.report?.trials?.length ?? 0 } : null,
+      visible: Boolean(sec && !sec.hidden && sec.getBoundingClientRect().height > 0),
+      cardVerdict: document.querySelector("#experimentCard .xp-verdict")?.textContent ?? "",
+      card: document.getElementById("experimentCard")?.textContent ?? "",
+      reply: document.getElementById("reply").textContent,
+      tag: window.physicsVoice.state.history[0]?.tag ?? "",
+      results: window.physicsVoice.state.results,
+      sceneType: window.physicsVoice.state.scene.type,
+    };
+  });
+  const VERDICT_WORD = { refuted: "Disproved", supported: "Confirmed", partly: "Partly true" };
+  // The spoken reply leads with the verdict ("Disproved. …") or, for an inferred claim, ends with it ("… False.").
+  const VERDICT_SAY = {
+    refuted: /\bDisproved\b|\bFalse\./,
+    supported: /\bConfirmed\b|\bTrue\./,
+    partly: /\bPartly\b|\bIt depends\b/,
+  };
+  const checkClaim = async (label, topic) => {
+    const s = await exState();
+    const ok = s.ex && s.visible && VERDICT_WORD[s.ex.verdict] && s.cardVerdict === VERDICT_WORD[s.ex.verdict] && s.ex.trials >= 2;
+    check(ok, `    claim → experiment card “${s.cardVerdict}” (${s.ex?.verdict}, ${s.ex?.trials} trials, ${s.ex?.topic} lab)`);
+    check(s.tag.includes("experiment"), `    claim is logged as an experiment (${s.tag})`);
+    check(Boolean(s.ex?.say) && s.reply === s.ex.say && VERDICT_SAY[s.ex?.verdict]?.test(s.reply), `    reply speaks the verdict: “${s.reply.slice(0, 90)}”`);
+    check(s.ex?.topic === topic, `    claim stays in the ${topic} lab (${s.ex?.topic})`);
+    // Every claim chip and tour claim is a classic misconception, so the experiment must disprove it
+    // whatever the lab's current settings are (e.g. already on the Moon).
+    check(s.ex?.verdict === "refuted", `    “${label}” is disproved (got ${s.ex?.verdict})`);
+  };
+  // Goal chips and what "reached" means for each (state.results is the exact solver's output).
+  const GOAL_EXPECT = [
+    [/land 50 meters/i, (r) => r.type === "projectile" && Math.abs(r.range - 50) / 50 <= 0.01, (r) => `range ${r.range?.toFixed(3)} m`],
+    [/bottom at 5 m\/s/i, (r) => r.type === "incline" && r.reachesBottom && Math.abs(r.finalSpeed - 5) / 5 <= 0.01, (r) => `final speed ${r.finalSpeed?.toFixed(3)} m/s`],
+    [/period exactly 2 seconds/i, (r) => r.type === "pendulum" && Math.abs(r.period - 2) / 2 <= 0.01, (r) => `period ${r.period?.toFixed(4)} s`],
+    [/red cart stop dead/i, (r) => r.type === "collision" && Math.abs(r.v1f) < 0.03, (r) => `red after ${r.v1f?.toFixed(4)} m/s`],
+  ];
+  const checkGoal = async (label, topic) => {
+    const s = await exState();
+    check(s.visible && /Goal reached|Closest possible/.test(s.cardVerdict) && s.tag.includes("reverse physics") && s.sceneType === topic,
+      `    goal → card “${s.cardVerdict}” (${s.tag}, ${s.sceneType} lab)`);
+    const exp = GOAL_EXPECT.find(([re]) => re.test(label));
+    if (exp) check(exp[1](s.results), `    goal achieved: ${exp[2](s.results)}`);
+  };
 
   // every lab tab
   for (const topic of ["projectile", "incline", "collision", "pendulum", "sandbox"]) {
@@ -96,14 +152,25 @@ try {
     await settle(topic === "sandbox" ? 1500 : 600);
     const s = await st();
     check(s.type === topic, `tab ${topic} → ${s.reply.slice(0, 70)}`);
-    // every chip for that lab
+    // every chip for that lab (the chips change when a claim switches labs, so re-read them by text)
     const chips = await page.$$eval("#chips .chip", (els) => els.map((e) => e.textContent));
-    for (let i = 0; i < chips.length; i++) {
-      if (chips[i].startsWith("Textbook problem")) continue;
-      await page.evaluate((i) => document.querySelectorAll("#chips .chip")[i].click(), i);
+    for (const label of chips) {
+      if (label.startsWith("Textbook problem")) continue;
+      const kind = CLAIM_CHIP.test(label) ? "claim" : GOAL_CHIP.test(label) ? "goal" : "run";
+      const clicked = await page.evaluate((label) => {
+        const b = [...document.querySelectorAll("#chips .chip")].find((e) => e.textContent === label);
+        b?.click();
+        return Boolean(b);
+      }, label);
+      if (!clicked) { check(false, `  chip “${label}” disappeared before it was clicked`); continue; }
       await settle(250);
       const after = await st();
-      check(!/didn't|couldn't|went wrong|I can run/.test(after.reply), `  chip “${chips[i]}” → ${after.reply.slice(0, 80)}`);
+      // A claim's verdict can legitimately say "doesn't"/"didn't", so only plain failures count there.
+      const failure = kind === "claim" ? /went wrong|I can run|couldn't do/ : /didn't|couldn't|went wrong|I can run/;
+      check(!failure.test(after.reply) && !after.tag.includes("not understood"), `  chip “${label}” → ${after.reply.slice(0, 80)}`);
+      if (kind === "claim") await checkClaim(label, topic);
+      else if (kind === "goal") await checkGoal(label, topic);
+      else if (/experiment|reverse physics/.test(after.tag)) console.log(`  note: plain chip “${label}” was handled as ${after.tag.split(" · ").pop()}`);
     }
     await page.screenshot({ path: path.join(shots, `lab-${topic}.png`) });
   }
@@ -151,15 +218,57 @@ try {
   // guided demo, every step via Run
   await page.click("#tourBtn");
   let steps = 0;
-  while (await page.$eval("#tour", (el) => !el.hidden) && steps < 20) {
+  const tourPos = () => page.$eval("#tour", (el) => (el.hidden ? -1 : window.physicsVoice.state.tour));
+  while ((await tourPos()) >= 0 && steps < 20) {
+    const before = await tourPos();
     const say = await page.$eval("#tourSay", (el) => el.textContent);
     await page.click("#tourRun");
     await settle(900);
     const s = await st();
-    check(!/went wrong|no problem loaded|I can run/.test(s.reply), `tour: ${say} → ${s.reply.slice(0, 80)}`);
+    const after = await tourPos();
+    check(!/went wrong|no problem loaded|I can run|couldn't do/.test(s.reply) && !s.tag.includes("not understood") && (after === -1 || after === before + 1),
+      `tour ${before + 1}: ${say} → ${s.reply.slice(0, 80)}`);
+    if (/heavier ball would go farther/.test(say)) await checkClaim(say, "projectile");
+    if (/land 50 meters/.test(say)) await checkGoal(say, "projectile");
     steps++;
+    // A step that didn't run doesn't advance the tour; skip it instead of retrying it forever.
+    if (after === before) await page.click("#tourNext");
   }
-  check(steps >= 10, `guided demo completed (${steps} steps)`);
+  check(steps === 12, `guided demo completed (${steps} of 12 steps)`);
+
+  // Counterexample Engine on the stage: mid-run and end screenshots, Replay restarts the comparison, Close hides it.
+  await page.evaluate(() => window.physicsVoice.run("Launch a ball at 20 m/s at 45 degrees"));
+  await settle(100);
+  await page.evaluate(() => window.physicsVoice.run("I think a heavier ball would go farther"));
+  await idle();
+  let s = await exState();
+  check(s.ex && s.ex.duration > 0, `comparison running (${s.ex?.trials} trials, ${s.ex?.duration?.toFixed(2)} s of sim time)`);
+  if (s.ex) {
+    await page.waitForFunction(() => { const ex = window.physicsVoice.state.experiment; return !ex || ex.t >= ex.duration * 0.4; }, { timeout: 30000, polling: "raf" }).catch(() => {});
+    await page.screenshot({ path: path.join(shots, "experiment-mid.png") });
+    s = await exState();
+    check(s.ex && s.ex.t > 0 && s.ex.t < s.ex.duration, `comparison mid-run screenshot at t=${s.ex?.t?.toFixed(2)} s`);
+    await page.waitForFunction(() => { const ex = window.physicsVoice.state.experiment; return !ex || !ex.playing; }, { timeout: 30000 }).catch(() => {});
+    await new Promise((r) => setTimeout(r, 300));
+    s = await exState();
+    check(s.ex && !s.ex.playing && Math.abs(s.ex.t - s.ex.duration) < 1e-6, `comparison finished (t=${s.ex?.t?.toFixed(2)} of ${s.ex?.duration?.toFixed(2)} s)`);
+    await page.screenshot({ path: path.join(shots, "experiment-end.png") });
+    const tEnd = s.ex?.t ?? 0;
+    await page.click("#replayBtn");
+    s = await exState();
+    check(s.ex && s.ex.playing && s.ex.t < tEnd * 0.5, `Replay restarts the comparison (t ${tEnd.toFixed(2)} → ${s.ex?.t?.toFixed(2)})`);
+    await page.click("#experimentClear");
+    s = await exState();
+    check(!s.visible && s.ex === null, "Experiment card Close hides it and leaves the comparison");
+  }
+
+  // Reverse Physics result
+  await page.evaluate(() => window.physicsVoice.run("Make it land 50 meters away"));
+  await idle();
+  await checkGoal("Make it land 50 meters away", "projectile");
+  await page.waitForFunction(() => !window.physicsVoice.state.playing, { timeout: 30000 }).catch(() => {});
+  await new Promise((r) => setTimeout(r, 300));
+  await page.screenshot({ path: path.join(shots, "goal-land-50m.png") });
 
   // VoiceOS bridge: server relays to the open tab and returns the outcome
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
@@ -175,6 +284,14 @@ try {
   check(r.status === 200 && r.body.problem?.answer === "43.3 m" && /43\.3/.test(r.body.say), `VoiceOS load_problem → ${r.body.say ?? r.body.error}`);
   const state = await (await fetch(`${BASE}/api/state`)).json();
   check(state.problem?.answer === "43.3 m", "GET /api/state includes the pinned problem");
+  r = await post({ command: "I think a heavier ball would go farther" });
+  check(r.status === 200 && r.body.action === "test_claim" && Boolean(VERDICT_WORD[r.body.experiment?.verdict]) && Boolean(r.body.say),
+    `VoiceOS claim → ${r.body.action} ${r.body.experiment?.verdict}: ${r.body.say ?? r.body.error}`);
+  const st2 = await (await fetch(`${BASE}/api/state`)).json();
+  check(Boolean(st2.experiment?.verdict) && st2.experiment.verdict === r.body.experiment?.verdict, `GET /api/state includes the experiment (${st2.experiment?.verdict})`);
+  r = await post({ command: "make it land 50 meters away" });
+  check(r.status === 200 && r.body.action === "reverse_goal" && r.body.goal?.ok === true && Math.abs(r.body.results?.range - 50) <= 0.5 && Boolean(r.body.say),
+    `VoiceOS goal → ${r.body.action} (range ${r.body.results?.range}): ${r.body.say ?? r.body.error}`);
   await page.screenshot({ path: path.join(shots, "voiceos.png") });
 
   // layouts
