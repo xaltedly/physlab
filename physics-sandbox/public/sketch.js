@@ -1,34 +1,66 @@
 // Hand-drawn drawing kit: Rough.js shapes with fixed seeds (so moving shapes keep their wobble instead of
-// shimmering every frame), labels in Hanken Grotesk, crisp ink lines where accuracy matters.
+// shimmering every frame), handwritten labels in Caveat, crisp ink lines where accuracy matters.
 import rough from "/vendor/rough.js";
 
-// Notebook palette, mirrored from style.css :root.
+// Canvas colours come from the active theme's CSS tokens (style.css). The object is mutated in place on a theme
+// change, so every module that imported it sees the new values on its next draw. Defaults are the Chalkboard theme.
 export const COLORS = {
-  paper: "#F2F7FC",
-  sheet: "#FFFFFF",
-  sky: "#E4EFFA",
-  grid: "#D6E4F2",
-  rule: "#D9E5F1",
-  ink: "#12233A",
-  pencil: "#4A5D75",
-  faint: "#A7B9CE",
-  red: "#C2255C", // raspberry: object A, "Disproved"
-  blue: "#1D63CF", // object B
-  marker: "#C5EE3A", // chartreuse highlighter: fills only
-  leaf: "#4B7000", // olive text for chartreuse-family meaning
-  amber: "#94580A",
-  heat: "#C26A0E",
-  halo: "rgba(255, 255, 255, 0.92)",
+  paper: "#1F2A26",
+  sheet: "#26332E",
+  sky: "#2E3B36",
+  grid: "#33443D",
+  rule: "#2D3B35",
+  ink: "#F2F0E6",
+  pencil: "#BFC6BC",
+  faint: "#7E8A82",
+  red: "#FF8A80",
+  blue: "#8EC5FF",
+  marker: "#FFF176",
+  leaf: "#A5E6A0",
+  amber: "#FFC46B",
+  heat: "#F5A54A",
+  halo: "rgba(38, 51, 46, 0.92)", // label halo: the sheet colour, slightly see-through
+  track: "#3A4842",               // empty part of a bar meter
 };
 
-/** Every canvas label is Hanken Grotesk. */
-export const FONT = '"Hanken Grotesk", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
-export const HAND_FONT = FONT;
-/** Scenes size "hand" labels in the old handwriting's px; Hanken is wider, so those draw a little smaller. */
-export const HAND_SCALE = 0.82;
+const TOKENS = ["paper", "sheet", "sky", "grid", "rule", "ink", "pencil", "faint", "red", "blue", "marker", "leaf", "amber", "heat"];
+const isHex = (v) => /^#[0-9a-f]{3,8}$/i.test(v);
+function rgb(hex) {
+  const h = hex.replace("#", "");
+  const f = h.length === 3 ? [...h].map((c) => c + c).join("") : h;
+  return [0, 2, 4].map((i) => parseInt(f.slice(i, i + 2), 16));
+}
+function mix(a, b, t) {
+  const [x, y] = [rgb(a), rgb(b)];
+  return "#" + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, "0")).join("");
+}
+
+const listeners = new Set();
+/** Run fn after the theme's colours change (e.g. to rebuild cached drawings). */
+export function onColorsChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }
+
+/** Re-read the palette from the CSS custom properties on <html>. */
+export function refreshColors() {
+  if (typeof document === "undefined") return;
+  const css = getComputedStyle(document.documentElement);
+  for (const k of TOKENS) {
+    const v = css.getPropertyValue("--" + k).trim();
+    if (isHex(v)) COLORS[k] = v;
+    else if (k === "sky") COLORS.sky = mix(COLORS.sheet, COLORS.ink, 0.06); // most themes derive --sky with color-mix()
+  }
+  const [r, g, b] = rgb(COLORS.sheet);
+  COLORS.halo = `rgba(${r}, ${g}, ${b}, 0.92)`;
+  COLORS.track = mix(COLORS.sheet, COLORS.ink, 0.12);
+  listeners.forEach((fn) => fn(COLORS));
+}
+refreshColors();
+
+/** Canvas UI labels use Atkinson Hyperlegible; "hand" labels use the Caveat handwriting. */
+export const FONT = '"Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif';
+export const HAND_FONT = '"Caveat", "Segoe Print", "Comic Sans MS", cursive';
+export const HAND_SCALE = 1;
 export function canvasFont(weight, size, hand = false) {
-  const px = hand ? Math.max(14, Math.round(size * HAND_SCALE * 2) / 2) : size;
-  return `${Math.min(700, hand ? weight : Math.max(500, weight))} ${px}px ${FONT}`;
+  return `${weight} ${size}px ${hand ? HAND_FONT : FONT}`;
 }
 
 export function createSketch(canvas) {

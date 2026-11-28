@@ -42,7 +42,7 @@ in the projectile chips) and `textbook.html` open next to the app.
 
 | Time | On screen | Say |
 |---|---|---|
-| **0:00–0:15** The problem | `textbook.html` on the left, PhysLab on the right, problem 3.4 pinned. | "Ask a class whether a heavier ball flies farther and half of them say yes. They memorize that it doesn't, but they never test it, because most schools don't have a lab for it. PhysLab is that lab, and you run it with your voice." |
+| **0:00–0:15** The problem | `textbook.html` on the left, PhysLab on the right, problem 3.4 pinned. | "Ask a class whether a heavier ball flies farther and some of them say yes. They memorize that it doesn't, but they never test it, because not every school has a lab for it. PhysLab is that lab, and you run it with your voice." |
 | **0:15–0:30** Simulate this problem | Driver holds **Ctrl+Alt**: *"Simulate this problem."* Ball flies off the 12 m cliff; **43.3 m** gets the highlighter swipe. Force arrow on the ball: weight only. | "A real homework problem, set up and run from one sentence to VoiceOS. Exact answer, 43.3 meters, with the working one click away." |
 | **0:30–0:55** **The headline** | Ctrl+Alt: *"I think a heavier ball would go farther."* The experiment card shows the prediction, then three panels (0.1, 1, 10 kg) launch together and land on the same spot; equal bars; the stamp says **Disproved**. VoiceOS reads the verdict. | "Watch what it does with a wrong idea. It doesn't say 'wrong'. It designs an experiment: one variable, mass, at a hundred-fold spread, with speed, angle, height and gravity held constant. Three trials, same landing point, 43.3 meters. The student's own assumption just got disproven by data." |
 | **0:55–1:15** Reverse Physics | Ctrl+Alt: *"Make it land 50 meters away."* Goal card: "Goal reached", launch speed 18 → 19.7 m/s; the new arc passes the dashed ghost and lands at 50 m. Sensitivity line. | "Now the other direction. She doesn't type numbers; she names the outcome. A constrained optimizer searches the lab's allowed ranges and makes the smallest change that works: about 19.7 meters per second. And it tells her which knob matters: every extra meter per second is about 4 more meters." |
@@ -79,7 +79,7 @@ Delivery notes:
 
 Have the app open on problem 3.4.
 
-> "Students memorize physics instead of testing it, because most schools don't have the lab. PhysLab is a lab you
+> "Students memorize physics instead of testing it, because not every school has a lab. PhysLab is a lab you
 > run by voice. Watch."
 >
 > Ctrl+Alt: *"Simulate this problem."* (ball lands at 43.3 m)
@@ -159,7 +159,7 @@ and a teacher mode that collects the class's predictions before running the expe
 
 **What does it cost, and how fast is it?**
 The demo lines cost nothing: they run locally. Other commands use one short Claude call at low effort with
-structured output. The page animates about a second after VoiceOS calls the tool.
+structured output. The demo lines run in the browser, so the page animates as soon as the tab receives the command.
 
 **Can I try it?**
 Yes. Ask them for a physics belief and say it to PhysLab.

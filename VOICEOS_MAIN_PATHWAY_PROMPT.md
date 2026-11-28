@@ -1,4 +1,4 @@
-# Master prompt — make VoiceOS the main way to talk to PhysLab
+# Master prompt: make VoiceOS the main way to talk to PhysLab
 
 > Paste below the line into Claude Code, opened in the folder that contains `physics-sandbox/`.
 > Prerequisite: `VOICEOS_SETUP_PROMPT.md` has been run (VoiceOS installed, signed in, integration installed,
@@ -69,7 +69,7 @@ keys.
   remain.
 - **Ctrl + Alt feedback:** while both keys are held in the page, light the keycaps and show a "VoiceOS is
   listening…" caption. On release, show "VoiceOS is thinking…" until the command arrives. After 15 s, show a hint
-  instead: "VoiceOS didn't send that to PhysLab — try starting with 'In PhysLab…'". If VoiceOS swallows
+  instead: "VoiceOS didn't send that to PhysLab. Try starting with 'In PhysLab, …'". If VoiceOS swallows
   the keys, nothing shows, which is harmless.
 - **Status pill:** "VoiceOS connected / VoiceOS offline" from SSE + `/api/status`.
 - For VoiceOS commands, label the reply "VoiceOS says" and don't use browser TTS (VoiceOS is speaking).

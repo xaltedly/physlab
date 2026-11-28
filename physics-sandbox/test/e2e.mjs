@@ -82,7 +82,7 @@ try {
   check(true, "page loaded");
 
   const fonts = await page.evaluate(async () => { await document.fonts.ready; return [...document.fonts].filter((f) => f.status === "loaded").map((f) => f.family); });
-  check(fonts.some((f) => f.includes("Hanken Grotesk")), `local fonts loaded (${[...new Set(fonts)].join(", ")})`);
+  check(fonts.some((f) => f.includes("Atkinson Hyperlegible")) && fonts.some((f) => f.includes("Caveat")), `local fonts loaded (${[...new Set(fonts)].join(", ")})`);
   check(await page.evaluate(() => typeof window.Matter === "object"), "Matter.js loaded from /vendor");
 
   const idle = () => page.evaluate(() => window.physicsVoice.idle());
@@ -146,23 +146,26 @@ try {
     if (exp) check(exp[1](s.results), `    goal achieved: ${exp[2](s.results)}`);
   };
 
+  // The commands a presenter would say in each lab: run, what-if, a misconception, a goal.
+  const LAB_COMMANDS = {
+    projectile: ["Launch a ball at 20 m/s at 45 degrees", "Now do it on the Moon", "I think a heavier ball would go farther", "Make it land 50 meters away", "How far did it go?"],
+    incline: ["Put a 5 kg block on a 30 degree ramp with friction 0.2", "What if the ramp is frictionless?", "A heavier block slides down faster, right?", "Make it reach the bottom at 5 m/s"],
+    collision: ["A 2 kg cart at 3 m/s hits a 1 kg cart at rest", "Make the blue cart way heavier", "If they stick together, momentum is lost", "Make the red cart stop dead"],
+    pendulum: ["Swing a 2 meter pendulum from 20 degrees", "Now on the Moon", "On the Moon it would swing faster, right?", "Make the period exactly 2 seconds"],
+    sandbox: ["Drop 10 balls", "Add 5 boxes", "Make everything super bouncy", "Moon gravity", "Clear everything"],
+  };
+
   // every lab tab
   for (const topic of ["projectile", "incline", "collision", "pendulum", "sandbox"]) {
     await page.click(`.tab[data-topic="${topic}"]`);
     await settle(topic === "sandbox" ? 1500 : 600);
     const s = await st();
     check(s.type === topic, `tab ${topic} → ${s.reply.slice(0, 70)}`);
-    // every chip for that lab (the chips change when a claim switches labs, so re-read them by text)
-    const chips = await page.$$eval("#chips .chip", (els) => els.map((e) => e.textContent));
-    for (const label of chips) {
-      if (label.startsWith("Textbook problem")) continue;
+    // the example commands for that lab (the dock no longer shows them as chips, so they're typed in)
+    check(!(await page.$("#chips")), "no example-prompt chips in the dock");
+    for (const label of LAB_COMMANDS[topic]) {
       const kind = CLAIM_CHIP.test(label) ? "claim" : GOAL_CHIP.test(label) ? "goal" : "run";
-      const clicked = await page.evaluate((label) => {
-        const b = [...document.querySelectorAll("#chips .chip")].find((e) => e.textContent === label);
-        b?.click();
-        return Boolean(b);
-      }, label);
-      if (!clicked) { check(false, `  chip “${label}” disappeared before it was clicked`); continue; }
+      await page.evaluate((label) => window.physicsVoice.run(label), label);
       await settle(250);
       const after = await st();
       // A claim's verdict can legitimately say "doesn't"/"didn't", so only plain failures count there.
@@ -293,6 +296,22 @@ try {
   check(r.status === 200 && r.body.action === "reverse_goal" && r.body.goal?.ok === true && Math.abs(r.body.results?.range - 50) <= 0.5 && Boolean(r.body.say),
     `VoiceOS goal → ${r.body.action} (range ${r.body.results?.range}): ${r.body.say ?? r.body.error}`);
   await page.screenshot({ path: path.join(shots, "voiceos.png") });
+
+  // the footer never overlaps the main area, even on short windows (the page scrolls instead)
+  for (const [w, h] of [[1366, 560], [1366, 768], [1920, 1080], [1024, 640]]) {
+    await page.setViewport({ width: w, height: h });
+    await new Promise((res) => setTimeout(res, 300));
+    const gap = await page.evaluate(() => document.querySelector('.dock').getBoundingClientRect().top - document.querySelector('.layout').getBoundingClientRect().bottom);
+    check(gap >= -1, );
+  }
+
+  // the footer never overlaps the main area, even on short windows (the page scrolls instead)
+  for (const [w, h] of [[1366, 560], [1366, 768], [1920, 1080], [1024, 640]]) {
+    await page.setViewport({ width: w, height: h });
+    await new Promise((res) => setTimeout(res, 300));
+    const gap = await page.evaluate(() => document.querySelector(".dock").getBoundingClientRect().top - document.querySelector(".layout").getBoundingClientRect().bottom);
+    check(gap >= -1, `${w}x${h}: footer below the main area (gap ${Math.round(gap)} px)`);
+  }
 
   // layouts
   for (const [w, h, name] of [[1920, 1080, "1080p"], [390, 844, "phone"]]) {

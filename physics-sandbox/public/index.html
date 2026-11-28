@@ -6,12 +6,16 @@
   <title>PhysLab</title>
   <meta name="description" content="A voice-powered physics lab: simulate textbook problems, test your assumptions with automatic experiments, and work backwards from the outcome you want." />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23F8FAFD'/%3E%3Cpath d='M5 25 Q16 -2 27 25' fill='none' stroke='%231E2A44' stroke-width='2.4' stroke-linecap='round'/%3E%3Ccircle cx='21.5' cy='12' r='4' fill='%23E0464E'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="/vendor/fonts/hanken/400.css" />
-  <link rel="stylesheet" href="/vendor/fonts/hanken/500.css" />
-  <link rel="stylesheet" href="/vendor/fonts/hanken/600.css" />
-  <link rel="stylesheet" href="/vendor/fonts/hanken/700.css" />
+  <link rel="stylesheet" href="/vendor/fonts/atkinson/400.css" />
+  <link rel="stylesheet" href="/vendor/fonts/atkinson/700.css" />
+  <link rel="stylesheet" href="/vendor/fonts/caveat/600.css" />
+  <link rel="stylesheet" href="/vendor/fonts/caveat/700.css" />
   <link rel="stylesheet" href="style.css" />
   <link rel="stylesheet" href="experiment.css" />
+  <script>
+    // Apply the saved theme before first paint so the page never flashes the default.
+    try { const t = localStorage.getItem("physlab-theme"); if (t) document.documentElement.dataset.theme = t; } catch {}
+  </script>
   <script src="/vendor/matter.js" defer></script>
 </head>
 <body>
@@ -37,6 +41,15 @@
     </nav>
     <div class="status">
       <span id="voiceosPill" class="pill" title="Lights up while the VoiceOS integration is running">VoiceOS: checking</span>
+      <label class="theme-pick" for="themeSelect">Theme
+        <select id="themeSelect">
+          <option value="chalkboard">Chalkboard</option>
+          <option value="blueprint">Blueprint</option>
+          <option value="projector">Projector-safe</option>
+          <option value="graph">Graph paper</option>
+          <option value="notebook">Lab notebook</option>
+        </select>
+      </label>
       <button id="tourBtn" class="btn btn-quiet" type="button" aria-pressed="false">Guided demo</button>
     </div>
   </header>
@@ -136,7 +149,6 @@
         <input id="textInput" type="text" placeholder="Or type a command and press Enter" />
         <button class="btn" type="submit">Run</button>
       </form>
-      <div class="chips" id="chips" role="group" aria-label="Examples"></div>
     </div>
   </footer>
 

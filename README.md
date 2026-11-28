@@ -228,6 +228,13 @@ there's a real problem on screen.
 The v2 lines still work outside the tour: "How far did it go?", "What if the ramp is frictionless?" (a = 4.9 m/s²,
 empty heat bar), "Why is it faster?", "Now on the Moon" for the pendulum.
 
+## Design direction (in progress)
+
+The app is being restyled: Hanken Grotesk as the main typeface and the system font for text, a pale blue and
+white palette with chartreuse highlights from a triadic colour scheme, and no rounded corners. The direction
+follows two anti-AI design articles: jacob perks, "How to stop your frontend looking AI-generated", and PERC
+Engage, "Anti-AI website design".
+
 ## Architecture
 
 ```

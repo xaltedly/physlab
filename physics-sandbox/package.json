@@ -15,7 +15,9 @@
     "@fontsource/caveat": "^5.3.0",
     "@fontsource/hanken-grotesk": "^5.3.0",
     "matter-js": "^0.20.0",
-    "roughjs": "^4.6.6"
+    "roughjs": "^4.6.6",
+    "three": "^0.134.0",
+    "vanta": "^0.5.24"
   },
   "devDependencies": {
     "puppeteer-core": "^25.19.0"
