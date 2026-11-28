@@ -297,6 +297,66 @@ try {
     `VoiceOS goal → ${r.body.action} (range ${r.body.results?.range}): ${r.body.say ?? r.body.error}`);
   await page.screenshot({ path: path.join(shots, "voiceos.png") });
 
+  // ---- Sketch to Reality: draw (example), Done, the app listens for details, then the sketch comes alive ----
+  {
+    await page.setViewport({ width: 1366, height: 768 });
+    await page.click("#sketchBtn");
+    await page.waitForSelector(".sketchpad:not([hidden])", { timeout: 5000 });
+    check(true, "Sketch to Reality opens the whiteboard");
+    await page.click(".sk-example");
+    const seen = await page.$eval(".sk-status", (el) => el.textContent);
+    check(/I see a [\d.]+ degree ramp/.test(seen), `example sketch recognized: “${seen.slice(0, 80)}”`);
+    await page.screenshot({ path: path.join(shots, "sketch-drawn.png") });
+    await page.click(".sk-done");
+    await idle();
+    const listen = await page.evaluate(() => ({
+      status: document.querySelector(".sk-status").textContent,
+      listening: document.querySelector(".sketchpad").classList.contains("listening"),
+      pending: Boolean(window.physicsVoice.state.sketchPending),
+      reply: document.getElementById("reply").textContent,
+    }));
+    check(listen.listening && listen.pending && /mass/.test(listen.status) && /friction/.test(listen.status), `after Done the app listens for details: “${listen.reply.slice(0, 90)}”`);
+    const before = await page.evaluate(() => window.physicsVoice.state.scene.type);
+    await page.evaluate(() => window.physicsVoice.run("it's a two kilogram block"));
+    const partial = await page.evaluate(() => ({ reply: document.getElementById("reply").textContent, open: !document.querySelector(".sketchpad").hidden, type: window.physicsVoice.state.scene.type }));
+    check(partial.open && /still need/.test(partial.reply) && /friction/.test(partial.reply) && partial.type === before, `partial details keep listening: “${partial.reply}”`);
+    await page.evaluate(() => { window.__sketchRun = window.physicsVoice.run("with a friction coefficient of 0.2, bring it to life"); });
+    await new Promise((r) => setTimeout(r, 650));
+    await page.screenshot({ path: path.join(shots, "sketch-morph.png") });
+    await page.evaluate(() => window.__sketchRun);
+    await new Promise((r) => setTimeout(r, 900));
+    const live = await page.evaluate(() => ({ scene: window.physicsVoice.state.scene, open: !document.querySelector(".sketchpad").hidden, reply: document.getElementById("reply").textContent, pending: window.physicsVoice.state.sketchPending }));
+    const inc = live.scene.incline;
+    check(live.scene.type === "incline" && inc.mass === 2 && inc.friction === 0.2 && inc.angle > 20 && inc.angle < 35 && !live.open && !live.pending,
+      `sketch became a running ramp: ${inc.angle.toFixed(1)}°, ${inc.mass} kg, μ ${inc.friction}, ${inc.length.toFixed(2)} m; “${live.reply.slice(0, 70)}”`);
+    await page.screenshot({ path: path.join(shots, "sketch-sim.png") });
+    await page.evaluate(() => window.physicsVoice.run("now do it on the Moon"));
+    check((await page.evaluate(() => window.physicsVoice.state.scene.incline.planet)) === "Moon", "follow-up command changes gravity on the sketched ramp");
+    await page.evaluate(() => window.physicsVoice.run("make it frictionless"));
+    const after = await page.evaluate(() => window.physicsVoice.state.scene.incline);
+    check(after.friction === 0 && Math.abs(after.angle - inc.angle) < 1e-9, "follow-up command changes friction and keeps the drawn angle");
+
+    // invalid sketch: nothing drawn -> a reason, no simulation
+    await page.click("#sketchBtn");
+    await page.waitForSelector(".sketchpad:not([hidden])");
+    await page.click(".sk-clear");
+    await page.click(".sk-done");
+    await idle();
+    const err = await page.$eval(".sk-status", (el) => ({ text: el.textContent, warn: el.classList.contains("warn") }));
+    check(err.warn && /can't find a ramp/.test(err.text), `empty sketch is rejected: “${err.text.slice(0, 70)}”`);
+    await page.click(".sk-close");
+
+    // the same flow through the VoiceOS bridge
+    const vo = async (body) => (await fetch(`${BASE}/api/voiceos/command`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })).json();
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    const opened = await vo({ command: "open the whiteboard" });
+    check(opened.action === "sketch" && (await page.$eval(".sketchpad", (el) => !el.hidden)), `VoiceOS opens the whiteboard: “${opened.say?.slice(0, 60)}”`);
+    await page.click(".sk-example");
+    const made = await vo({ command: "Make this a two-kilogram block with a friction coefficient of 0.2 and bring it to life" });
+    check(made.action === "run" && made.scene?.type === "incline" && made.scene.incline.mass === 2 && /sketch is now a simulation/.test(made.say ?? ""),
+      `VoiceOS brings the sketch to life: “${(made.say ?? made.error ?? "").slice(0, 90)}”`);
+  }
+
   // the footer never overlaps the main area, even on short windows (the page scrolls instead)
   for (const [w, h] of [[1366, 560], [1366, 768], [1920, 1080], [1024, 640]]) {
     await page.setViewport({ width: w, height: h });

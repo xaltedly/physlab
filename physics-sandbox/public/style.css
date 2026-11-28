@@ -386,3 +386,24 @@ kbd.down { background: var(--pop); border-color: var(--pop-edge); color: var(--p
 @media (max-width: 900px) {
   .tabs { background: transparent; }
 }
+
+/* ---------- Sketch to Reality ---------- */
+.topbar .sketch-btn { background: var(--pop); color: var(--pop-ink); border: 1px solid var(--pop-edge); font-weight: 700; }
+.topbar .sketch-btn:hover { border-color: var(--band-ink); }
+.topbar #tourBtn { background: transparent; color: var(--band-ink); border: 1px solid var(--band-line); font-weight: 600; }
+.topbar #tourBtn:hover { border-color: var(--band-ink); }
+.sketchpad { position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; background: #FFFFFF; transition: opacity 0.45s ease; }
+.sketchpad.fading { opacity: 0; pointer-events: none; }
+.sk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 12px; border-bottom: 1px solid var(--line); background: var(--sheet); }
+.sk-title { font: 700 var(--fs-3)/1.2 var(--head); color: var(--ink); }
+.sk-tools, .sk-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.sk-actions { margin-left: auto; }
+.sk-actions .btn { padding: 7px 11px; font-size: 14px; }
+.sk-tool[aria-pressed="true"] { background: var(--pop); border-color: var(--pop-edge); font-weight: 700; }
+.sk-canvas { flex: 1; min-height: 0; width: 100%; display: block; touch-action: none; cursor: crosshair; }
+.sk-status { padding: 9px 14px; border-top: 1px solid var(--line); font: 600 var(--fs-2)/1.35 var(--head); color: var(--ink); background: var(--sheet); }
+.sk-status.warn { color: var(--red); }
+.sk-status.listen { background: var(--pop); color: var(--pop-ink); }
+.sketchpad.listening .sk-status { animation: sk-listen 1.6s ease-in-out infinite; }
+@keyframes sk-listen { 50% { background: var(--pop-soft); } }
+.sk-scale { position: absolute; right: 12px; bottom: 52px; font: 600 13px var(--head); color: var(--pencil); background: rgba(255, 255, 255, 0.9); padding: 2px 6px; pointer-events: none; }

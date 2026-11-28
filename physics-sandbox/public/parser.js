@@ -579,8 +579,8 @@ export function describeScene(scene) {
     case "collision": {
       const c = scene.collision;
       const v2 = c.v2 === 0 ? "at rest" : `moving ${c.v2 < 0 ? "toward it" : "away"} at ${mps(c.v2)}`;
-      const kind = c.restitution === 0 ? "They will stick together." : c.restitution >= 1 ? "Perfectly bouncy collision." : "A partly bouncy collision.";
-      return `A ${sig(c.m1)} kilogram red cart at ${mps(c.v1)} meets a ${sig(c.m2)} kilogram blue cart ${v2}. ${kind}`;
+      const kind = c.restitution === 0 ? "They stick together." : c.restitution >= 1 ? "" : "A partly bouncy collision.";
+      return `A ${sig(c.m1)} kilogram red cart at ${mps(c.v1)} meets a ${sig(c.m2)} kilogram blue cart ${v2}. ${kind}`.trim();
     }
     case "pendulum": {
       const p = scene.pendulum;

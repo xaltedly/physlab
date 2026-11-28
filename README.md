@@ -11,6 +11,15 @@ variables, see the forces and compare outcomes by voice:
   trials side by side and gives a verdict (Confirmed, Disproved or Partly true) with a sensitivity figure.
 - **Reverse Physics.** Describe the outcome you want ("make it land 50 meters away") and a constrained optimizer
   finds the parameters, makes the smallest change that works, and says which knob matters most.
+- **Sketch to Reality.** Press **Sketch to Reality** (or say "open the whiteboard"), draw a ramp and a block with the
+  pen (or the Ramp/Block/Ball/Ground/Arrow tools), and press **Done**. The board measures the drawing on its grid
+  (1 square = 0.25 m): the ramp angle and the block's distance to the bottom come from what you drew. The app then
+  waits for the physical details. Say "make this a two-kilogram block with a friction coefficient of 0.2 and bring it
+  to life" and the rough lines straighten into a clean ramp and block, the force vectors appear, and the real ramp
+  simulation takes over. Follow-ups such as "now on the Moon" or "make it frictionless" work as usual. Sketches it
+  can't use (no ramp, a ball on a ramp, a block off the ramp, an uphill push) get a reason instead of a guess. A ball
+  with a launch arrow becomes a projectile. Press **Example** for a ready-made sketch. Code: `public/sketchrec.js`
+  (recognition and interpretation), `public/sketchpad.js` (whiteboard and transformation), `test/sketch.test.mjs`.
 
 Claude only turns words into a validated scene, claim or goal; it never does the physics, designs the experiment
 or picks the verdict. If Claude is slow or unavailable, offline engines take over. The app was called PhysicsVoice
