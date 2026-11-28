@@ -317,7 +317,7 @@ function requireText(value: string, what: string, max: number): string {
   return text;
 }
 
-const server = new McpServer({ name: "physicsvoice", version: "2.1.0" });
+const server = new McpServer({ name: "physicsvoice", version: "2.2.0" });
 
 server.registerTool(
   "physics_command",
@@ -334,6 +334,81 @@ server.registerTool(
     console.error(`[physicsvoice] "${command}" -> ${out.action} (${out.brain})`);
     // VoiceOS narrates this JSON, so lead with the exact sentence we want spoken.
     return outcomeResult(out);
+  },
+);
+
+// ---------- build_scenario: structured values from VoiceOS's agent, no LLM in PhysLab ----------
+// Numbers may arrive as text after the student edits them on the confirmation card, so accept both;
+// the web app (../public/scenario.js) coerces and validates them and answers with a speakable error.
+const numArg = (d: string) => z.union([z.number(), z.string()]).optional().describe(d);
+const LAB_NAME: Record<string, string> = { projectile: "Projectile", incline: "Ramp", collision: "Collision", pendulum: "Pendulum" };
+type ScenarioOutcome = Outcome & {
+  scenario: { type: string; values: Record<string, unknown>; rows: Array<[string, string]> };
+  computed: Record<string, any>;
+  answer: { label: string; text: string; spoken: string } | null;
+};
+
+/** Up to 3 headline numbers (the asked answer first) for the stats block. Values are pre-formatted, ≤ 20 chars. */
+function scenarioStats(c: Record<string, any>, answer: ScenarioOutcome["answer"]): Block | null {
+  const items: Array<{ label: string; value: string }> = [];
+  if (answer) items.push({ label: answer.label.slice(0, 48), value: answer.text.slice(0, 20) });
+  const add = (label: string, value: string) => { if (items.length < 3 && !items.some((i) => i.label === label)) items.push({ label, value }); };
+  switch (c?.type) {
+    case "projectile": add("Range", `${n(c.range, 1)} m`); add("Peak", `${n(c.maxHeight, 1)} m`); add("Time", `${n(c.flightTime, 2)} s`); break;
+    case "incline":
+      if (c.holds) { add("Result", "Block holds"); break; }
+      add("Accel", `${n(c.acceleration)} m/s²`); add("Final speed", `${n(c.finalSpeed)} m/s`); add("Time", `${n(c.time)} s`); break;
+    case "collision":
+      if (!c.collides) { add("Result", "Never meet"); break; }
+      add("First after", `${n(c.v1_after)} m/s`); add("Second after", `${n(c.v2_after)} m/s`); add("KE lost", `${n(c.ke_lost_percent, 0)}%`); break;
+    case "pendulum": add("Period", `${n(c.period)} s`); add("Max speed", `${n(c.maxSpeed)} m/s`); add("Frequency", `${n(c.frequency)} Hz`); break;
+  }
+  return items.length ? { type: "stats", items } : null;
+}
+
+server.registerTool(
+  "build_scenario",
+  {
+    title: "Build physics experiment",
+    description: toolDescription("build_scenario"),
+    inputSchema: {
+      type: z.enum(["projectile", "incline", "collision", "pendulum"]).describe("Which lab"),
+      speed: numArg("Projectile: launch speed in m/s"),
+      angle: numArg("Projectile: launch angle in degrees"),
+      height: numArg("Projectile: launch height in m (default 0)"),
+      rampAngle: numArg("Incline: ramp angle in degrees"),
+      mass: numArg("Incline or pendulum: mass in kg"),
+      friction: numArg("Incline: coefficient of kinetic friction (default 0)"),
+      length: numArg("Incline: ramp length in m. Pendulum: string length in m"),
+      initialSpeed: numArg("Incline: speed at the top in m/s (default 0)"),
+      amplitude: numArg("Pendulum: release angle in degrees (default 8)"),
+      mass1: numArg("Collision: first object's mass in kg"),
+      velocity1: numArg("Collision: first object's velocity in m/s"),
+      mass2: numArg("Collision: second object's mass in kg"),
+      velocity2: numArg("Collision: second object's velocity in m/s (negative if moving toward the first)"),
+      collisionType: z.enum(["elastic", "sticky"]).optional().describe("Collision: elastic or sticky"),
+      gravity: numArg("Gravity in m/s^2 (default Earth 9.81)"),
+      asked: z.string().optional().describe("What the question asks for, e.g. range, finalSpeed, v1f, period"),
+      problemText: z.string().max(4000).optional().describe("The full original problem text"),
+    },
+  },
+  async (args) => {
+    const out = await api<ScenarioOutcome>("/api/voiceos/scenario", { method: "POST", body: JSON.stringify(args) }, RELAY_FETCH_TIMEOUT_MS);
+    console.error(`[physicsvoice] build_scenario ${args.type} -> ${out.action}`);
+    const rows = (out.scenario?.rows ?? []).slice(0, 5).map(([k, v]) => [String(k).slice(0, 32), String(v).slice(0, 64)]);
+    const blocks: Block[] = [{ type: "header", title: "PhysLab", icon: out.answer ? "sparkle" : "bolt", trailing: LAB_NAME[args.type] ?? "Experiment" }];
+    if (rows.length) blocks.push({ type: "keyValue", pairs: rows });
+    const stats = scenarioStats(out.computed, out.answer);
+    if (stats) blocks.push(stats);
+    return jsonResult({
+      reply: str(out.say) || out.answer?.spoken || spokenSummary(out.results),
+      instruction: instruction("run"),
+      action: out.action,
+      scenario: out.scenario ?? null,
+      computed: out.computed ?? null,
+      answer: out.answer ?? null,
+      ...glanceResult(blocks.slice(0, 3)),
+    });
   },
 );
 

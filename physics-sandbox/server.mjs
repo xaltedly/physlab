@@ -8,7 +8,8 @@ import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
 import { RANGES, DEFAULTS, PLANETS } from "./public/physics.js";
-import { ASKED, ALL_ASKED_KEYS } from "./public/answers.js";
+import { ASKED, ALL_ASKED_KEYS, defaultAsked } from "./public/answers.js";
+import { buildScenario, keyResults, scenarioAnswer, valueRows } from "./public/scenario.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // Optional physics-sandbox/.env (gitignored) with ANTHROPIC_API_KEY=... ; a key already set in the shell wins.
@@ -235,6 +236,7 @@ const VENDOR_DIRS = {
 //   { type: "voiceos", connected: boolean }        integration online/offline (sent to every tab)
 //   { type: "command", id, command }               run a spoken command, then POST /api/voiceos/result {id, ...}
 //   { type: "command", id, problem, command? }     load a word problem, then POST /api/voiceos/result {id, ...}
+//   { type: "command", id, structured }            build a validated scene ({scene, asked, problemText}), no LLM
 //   { type: "cancel", id }                         the relay gave up on `id`; skip it if not started (result is ignored)
 const tabs = new Map(); // tabId -> { res, connectedAt, mem } (live SSE connections)
 const tabMemory = new Map(); // tabId -> { focusedAt, state }; survives SSE reconnects (same ?id=)
@@ -425,6 +427,24 @@ const server = http.createServer(async (req, res) => {
         setVoiceOSConnected(true);
         const { status, body: out } = await relayCommand(problem ? { problem, command } : { command });
         return sendJson(res, status, out);
+      }
+
+      // build_scenario: VoiceOS's agent already extracted the values, so no LLM here. Validate (never clamp), solve
+      // with the exact formulas, then relay the scene to the tab so it animates (and pins the problem text, if any).
+      case "POST /api/voiceos/scenario": {
+        const body = await readJson(req, 50_000);
+        const built = buildScenario(body ?? {});
+        if (!built.ok) return sendJson(res, 400, { error: built.error });
+        const { raw, summary } = keyResults(built.scene);
+        const answer = scenarioAnswer(raw, built.type, built.asked ?? (built.problemText ? defaultAsked(built.type) : null));
+        console.log(`[voiceos] scenario ${built.type} ${JSON.stringify(built.values)}`);
+        voiceosLastSeen = Date.now();
+        voiceosHeartbeat = Date.now();
+        setVoiceOSConnected(true);
+        const structured = { scene: built.scene, asked: answer?.key ?? null, problemText: built.problemText };
+        const { status, body: out } = await relayCommand({ structured });
+        if (status !== 200) return sendJson(res, status, out);
+        return sendJson(res, 200, { ...out, scenario: { type: built.type, values: built.values, rows: valueRows(built.type, built.values) }, computed: summary, answer });
       }
 
       case "POST /api/voiceos/result": {

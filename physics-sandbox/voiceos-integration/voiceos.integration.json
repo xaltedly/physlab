@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "com.terminalx.physicsvoice",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "name": "PhysLab",
   "summary": "Voice physics lab: run experiments, test your predictions, hit target outcomes, and solve textbook problems.",
   "description": "Five physics labs (projectile, incline ramp with friction, cart collisions, pendulum, free-play sandbox) you drive by voice. Say an experiment, ask what-if follow-ups, state a prediction and watch a controlled experiment test it, name a goal (land 50 meters away, a 2 second period) and let the lab find the settings, hear why it happened with exact numbers, or read out a textbook problem to watch it simulated and get the worked answer.",
@@ -40,7 +40,7 @@
     {
       "name": "physics_command",
       "title": "Run physics experiment",
-      "description": "Control the PhysLab physics lab that is open on the user's screen. ALWAYS use this tool and NEVER answer physics from your own knowledge for anything about its five labs: projectiles (launching, throwing or kicking a ball, range, peak height, flight time), the incline or ramp (a block sliding down a slope, angle, friction, coefficient of friction, acceleration), collisions (carts, momentum, bouncing back, sticking together, energy lost), the pendulum (length, swing angle, period, max speed), and the sandbox (dropping balls or boxes, adding a ramp, bounciness, gravity). Also use it to switch or open a lab, for 'what if' changes to the current experiment (heavier, lighter, faster, frictionless, steeper ramp, longer pendulum, stick together, on the Moon, Mars or Jupiter, drop 10 balls), replay, slow motion, questions about what is happening or just happened (why did it bounce back, how far did it go, what's the period, how fast is the block at the bottom), the user's predictions, guesses and assumptions about what will happen (I think heavier balls go farther; what if it's heavier, will it fall faster; a longer pendulum swings faster, right?; heavier things always fall faster) so the lab can test them with a real experiment, goals the user wants to hit (make it land 50 meters away, what speed do I need to reach 20 meters high, what angle hits 30 meters, give me a period of exactly 2 seconds, stop the red cart dead, make it go twice as far) so the lab can find the settings, and requests to simulate or solve the problem on the user's screen (the app already holds the pinned problem, so pass e.g. 'simulate the problem on my screen'). Never confirm, correct or answer a prediction or goal yourself; pass it to this tool. Pass the user's request in their own words. Examples: 'a 2 kg cart at 3 m/s hits a 1 kg cart at rest', 'make the blue cart way heavier', 'why did the red cart bounce back', 'launch a ball at 20 m/s at 45 degrees', 'now do it on the Moon', 'put a 5 kg block on a 30 degree ramp with friction 0.2', 'what if the ramp is frictionless', 'swing a 2 meter pendulum from 20 degrees', 'what's the period', 'open the sandbox', 'drop 10 balls', 'I think heavier balls go farther', 'make it land 50 meters away', 'what speed do I need to hit 30 meters', 'solve the problem on my screen'. Then say the reply to the user word for word.",
+      "description": "Control the PhysLab physics lab that is open on the user's screen. ALWAYS use this tool and NEVER answer physics from your own knowledge for anything about its five labs: projectiles (launching, throwing or kicking a ball, range, peak height, flight time), the incline or ramp (a block sliding down a slope, angle, friction, coefficient of friction, acceleration), collisions (carts, momentum, bouncing back, sticking together, energy lost), the pendulum (length, swing angle, period, max speed), and the sandbox (dropping balls or boxes, adding a ramp, bounciness, gravity). Also use it to switch or open a lab, for 'what if' changes to the current experiment (heavier, lighter, faster, frictionless, steeper ramp, longer pendulum, stick together, on the Moon, Mars or Jupiter, drop 10 balls), replay, slow motion, questions about what is happening or just happened (why did it bounce back, how far did it go, what's the period, how fast is the block at the bottom), the user's predictions, guesses and assumptions about what will happen (I think heavier balls go farther; what if it's heavier, will it fall faster; a longer pendulum swings faster, right?; heavier things always fall faster) so the lab can test them with a real experiment, goals the user wants to hit (make it land 50 meters away, what speed do I need to reach 20 meters high, what angle hits 30 meters, give me a period of exactly 2 seconds, stop the red cart dead, make it go twice as far) so the lab can find the settings, and requests to simulate or solve a problem you cannot read yourself (the app may already hold a pinned problem, so pass e.g. 'simulate the problem on my screen'; if you CAN read the problem's numbers, use build_scenario instead). Never confirm, correct or answer a prediction or goal yourself; pass it to this tool. Pass the user's request in their own words. Examples: 'a 2 kg cart at 3 m/s hits a 1 kg cart at rest', 'make the blue cart way heavier', 'why did the red cart bounce back', 'launch a ball at 20 m/s at 45 degrees', 'now do it on the Moon', 'put a 5 kg block on a 30 degree ramp with friction 0.2', 'what if the ramp is frictionless', 'swing a 2 meter pendulum from 20 degrees', 'what's the period', 'open the sandbox', 'drop 10 balls', 'I think heavier balls go farther', 'make it land 50 meters away', 'what speed do I need to hit 30 meters', 'solve the problem on my screen'. Then say the reply to the user word for word.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -55,9 +55,259 @@
       }
     },
     {
+      "name": "build_scenario",
+      "title": "Build physics experiment",
+      "description": "Build an experiment in PhysLab from exact values that YOU extract, then simulate it on screen and compute the results with exact formulas (no guessing). Use when the user asks to simulate, set up, build, show or solve a physics problem and you can read its numbers: a word problem visible on the user's screen (worksheet, textbook page, Google Doc, website) or one the user reads out or describes with numbers. Steps: 1) Read the whole problem. 2) Pick type: projectile (anything launched, thrown, kicked, fired or dropped, including off a cliff, table or building), incline (a block, crate or box sliding on a ramp or slope), collision (two carts, cars or objects hitting in a straight line), pendulum (a mass swinging on a string). 3) Fill that type's fields in SI units, converting first: km/h divided by 3.6 is m/s, cm divided by 100 is m, grams divided by 1000 is kg. Thrown horizontally means angle 0; dropped means speed 0 with the drop height; from rest means initialSpeed 0; frictionless means friction 0. Collisions: velocity is positive in the first object's direction of travel, an object coming toward it has a NEGATIVE velocity2, at rest or stopped is 0; stick, lock or couple together (perfectly inelastic) is sticky, bounce or elastic is elastic. Set gravity only if the problem gives g or names another planet (Moon 1.62, Mars 3.71, Jupiter 24.79). 4) Set asked to the quantity the question asks for, and problemText to the full problem exactly as written. Never solve it yourself; say the reply this tool returns word for word. For changes to the experiment already on screen (what if it's heavier, now on the Moon, steeper ramp) use physics_command instead. If you cannot see or hear the problem's numbers, call physics_command with 'simulate the problem on my screen'.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "projectile",
+              "incline",
+              "collision",
+              "pendulum"
+            ],
+            "description": "Which lab: projectile, incline (ramp), collision (two carts or objects) or pendulum"
+          },
+          "speed": {
+            "type": "number",
+            "description": "Projectile: launch speed in m/s (0 if dropped)"
+          },
+          "angle": {
+            "type": "number",
+            "description": "Projectile: launch angle above the horizontal in degrees, 0 to 90 (0 if thrown horizontally)"
+          },
+          "height": {
+            "type": "number",
+            "description": "Projectile: launch height above the landing level in m (default 0)"
+          },
+          "rampAngle": {
+            "type": "number",
+            "description": "Incline: ramp angle from the horizontal in degrees, 0 to 80"
+          },
+          "mass": {
+            "type": "number",
+            "description": "Incline or pendulum: mass in kg"
+          },
+          "friction": {
+            "type": "number",
+            "description": "Incline: coefficient of kinetic friction (default 0 = frictionless)"
+          },
+          "length": {
+            "type": "number",
+            "description": "Incline: ramp length in m. Pendulum: string length in m"
+          },
+          "initialSpeed": {
+            "type": "number",
+            "description": "Incline: speed at the top of the ramp in m/s (default 0 = from rest)"
+          },
+          "amplitude": {
+            "type": "number",
+            "description": "Pendulum: release angle from vertical in degrees (default 8)"
+          },
+          "mass1": {
+            "type": "number",
+            "description": "Collision: mass of the first (moving) object in kg"
+          },
+          "velocity1": {
+            "type": "number",
+            "description": "Collision: velocity of the first object in m/s (positive)"
+          },
+          "mass2": {
+            "type": "number",
+            "description": "Collision: mass of the second object in kg"
+          },
+          "velocity2": {
+            "type": "number",
+            "description": "Collision: velocity of the second object in m/s; negative if moving toward the first, 0 if at rest"
+          },
+          "collisionType": {
+            "type": "string",
+            "enum": [
+              "elastic",
+              "sticky"
+            ],
+            "description": "Collision: elastic (they bounce apart) or sticky (they lock together)"
+          },
+          "gravity": {
+            "type": "number",
+            "description": "Gravity in m/s^2. Leave out for Earth (9.81); Moon 1.62, Mars 3.71, Jupiter 24.79"
+          },
+          "asked": {
+            "type": "string",
+            "enum": [
+              "range",
+              "flightTime",
+              "maxHeight",
+              "impactSpeed",
+              "finalSpeed",
+              "acceleration",
+              "time",
+              "frictionForce",
+              "normal",
+              "heat",
+              "v1f",
+              "v2f",
+              "keLost",
+              "pf",
+              "period",
+              "maxSpeed",
+              "frequency"
+            ],
+            "description": "What the question asks for. Projectile: range, flightTime, maxHeight, impactSpeed. Incline: finalSpeed, acceleration, time, frictionForce, normal, heat. Collision: v1f, v2f (final velocities), keLost, pf. Pendulum: period, maxSpeed, frequency"
+          },
+          "problemText": {
+            "type": "string",
+            "description": "The full original problem text, exactly as written, if there is one"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "confirmation": {
+        "schemaVersion": 1,
+        "root": {
+          "type": "card",
+          "title": "Build this experiment?",
+          "children": [
+            {
+              "type": "text",
+              "text": "Lab: {{type}}. Check the numbers I read and fix any that are wrong.",
+              "variant": "subtitle"
+            },
+            {
+              "type": "text",
+              "text": "{{problemText}}",
+              "variant": "caption",
+              "maxLines": 3,
+              "visibleIf": "{{problemText}}"
+            },
+            {
+              "type": "textField",
+              "bind": "{{speed}}",
+              "label": "Launch speed (m/s)",
+              "visibleIf": "{{speed}}"
+            },
+            {
+              "type": "textField",
+              "bind": "{{angle}}",
+              "label": "Launch angle (degrees)",
+              "visibleIf": "{{angle}}"
+            },
+            {
+              "type": "textField",
+              "bind": "{{height}}",
+              "label": "Launch height (m)",
+              "visibleIf": "{{height}}"
+            },
+            {
+              "type": "textField",
+              "bind": "{{rampAngle}}",
+              "label": "Ramp angle (degrees)",
+              "visibleIf": "{{rampAngle}}"
+            },
+            {
+              "type": "textField",
+              "bind": "{{mass}}",
+              "label": "Mass (kg)",
+              "visibleIf": "{{mass}}"
+            },
+            {
+              "type": "textField",
+              "bind": "{{friction}}",
+              "label": "Friction coefficient",
+              "visibleIf": "{{friction}}"
+            },
+            {
+              "type": "textField",
+              "bind": "{{length}}",
+              "label": "Length (m)",
+              "visibleIf": "{{length}}"
+            },
+            {
+              "type": "textField",
+              "bind": "{{initialSpeed}}",
+              "label": "Initial speed (m/s)",
+              "visibleIf": "{{initialSpeed}}"
+            },
+            {
+              "type": "textField",
+              "bind": "{{amplitude}}",
+              "label": "Release angle (degrees)",
+              "visibleIf": "{{amplitude}}"
+            },
+            {
+              "type": "textField",
+              "bind": "{{mass1}}",
+              "label": "First object mass (kg)",
+              "visibleIf": "{{mass1}}"
+            },
+            {
+              "type": "textField",
+              "bind": "{{velocity1}}",
+              "label": "First object velocity (m/s)",
+              "visibleIf": "{{velocity1}}"
+            },
+            {
+              "type": "textField",
+              "bind": "{{mass2}}",
+              "label": "Second object mass (kg)",
+              "visibleIf": "{{mass2}}"
+            },
+            {
+              "type": "textField",
+              "bind": "{{velocity2}}",
+              "label": "Second object velocity (m/s)",
+              "visibleIf": "{{velocity2}}"
+            },
+            {
+              "type": "select",
+              "bind": "{{collisionType}}",
+              "label": "Collision type",
+              "visibleIf": "{{collisionType}}",
+              "options": [
+                {
+                  "label": "Elastic (bounce apart)",
+                  "value": "elastic"
+                },
+                {
+                  "label": "Sticky (lock together)",
+                  "value": "sticky"
+                }
+              ]
+            },
+            {
+              "type": "textField",
+              "bind": "{{gravity}}",
+              "label": "Gravity (m/s²)",
+              "visibleIf": "{{gravity}}"
+            }
+          ],
+          "footer": [
+            {
+              "type": "actions",
+              "items": [
+                {
+                  "label": "Build it",
+                  "role": "confirm"
+                },
+                {
+                  "label": "Cancel",
+                  "role": "cancel"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
       "name": "load_problem",
       "title": "Solve physics problem",
-      "description": "Load a physics word problem into PhysLab, which simulates it on screen and computes the answer with exact formulas. Use when the user reads out, dictates, or shows a physics word problem (textbook, worksheet, homework) and wants it simulated or solved. NEVER solve it from your own knowledge. Pass the FULL problem text with every number, unit and the question being asked. If the user says the problem is on their screen and you can see it, transcribe it into `problem`; if you cannot see it, call physics_command with 'simulate the problem on my screen' instead. Then say the reply to the user word for word.",
+      "description": "Hand a physics word problem to PhysLab as raw text; PhysLab reads it, simulates it on screen and computes the answer with exact formulas. Prefer build_scenario whenever you can fill its fields from the problem yourself. Use load_problem only when you cannot confidently pick the values (for example a long or oddly worded problem) but you do have its full text. NEVER solve it from your own knowledge. Pass the FULL problem text with every number, unit and the question being asked. If you cannot see the problem, call physics_command with 'simulate the problem on my screen' instead. Then say the reply to the user word for word.",
       "inputSchema": {
         "type": "object",
         "properties": {

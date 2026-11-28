@@ -676,6 +676,33 @@ async function loadProblemNow({ text = "", image = null, mediaType = "image/jpeg
   return runPinnedProblem(source, null, brain);
 }
 
+// ---------- Structured scenarios (VoiceOS build_scenario) ----------
+// VoiceOS's agent already extracted the values and the server validated them: no Claude, no parser, just physics.
+function loadStructured(args, jobId = null) {
+  return enqueue(() => (jobId && cancelledJobs.has(jobId) ? SKIPPED : runStructured(args).catch((err) => failed(err))));
+}
+
+async function runStructured({ scene: raw, asked = null, problemText = "" }) {
+  const source = "voiceos";
+  clearTimeout(thinkingTimer);
+  flashVoiceOS();
+  await labReady;
+  const scene = keepOtherLabs(sanitizeScene(raw, state.scene));
+  const text = problemText ? `Problem: ${problemText.slice(0, 60)}${problemText.length > 60 ? "…" : ""}` : describeScene(scene);
+  showCaption(text.length > 90 ? `${text.slice(0, 88)}…` : text, source);
+  ui.transcript.textContent = `“${text}”`;
+  ui.transcript.classList.add("live");
+  if (problemText) {
+    state.problem = { text: problemText, asked: validAsked(scene.type, asked), type: scene.type, scene: cloneScene(scene), brain: "VoiceOS", fresh: true };
+    return runPinnedProblem(source, null, "VoiceOS");
+  }
+  applyScene(scene);
+  const result = resultLine(state.results);
+  const say = `${describeScene(scene)}${result ? ` ${result}` : ""}`;
+  finish({ text, source, say, brain: "VoiceOS", action: "run" });
+  return outcome("run", say, "VoiceOS");
+}
+
 /** Simulate the pinned problem (again) and answer it. */
 function runPinnedProblem(source, spokenText = null, brain = state.problem?.brain ?? "Offline") {
   const p = state.problem;
@@ -969,7 +996,7 @@ function setThinking(on, text = "Thinking…") {
 
 function pushHistory(text, brain, source, action) {
   const src = { voiceos: "VoiceOS", voice: "mic", typed: "typed", tab: "tab" }[source] ?? source;
-  const how = brain === "Claude" ? "Claude" : state.claude ? "instant" : "offline";
+  const how = brain === "Claude" ? "Claude" : brain === "VoiceOS" ? "structured" : state.claude ? "instant" : "offline";
   const kind = { test_claim: " · experiment", reverse_goal: " · reverse physics", unsupported: " · not understood" }[action] ?? "";
   state.history.unshift({ text, tag: `${src} · ${how}${kind}` });
   state.history = state.history.slice(0, 7);
@@ -1312,7 +1339,9 @@ function connectVoiceOS() {
     if (msg.type !== "command") return;
     let result;
     try {
-      result = msg.problem
+      result = msg.structured
+        ? await loadStructured(msg.structured, msg.id)
+        : msg.problem
         ? await loadProblem({ text: msg.problem, source: "voiceos" }, msg.id)
         : await handleCommand(msg.command, "voiceos", msg.id);
     } catch (err) {
