@@ -374,7 +374,7 @@ function drawBanner(S, report, rows, L, t, grow) {
   ctx.rotate(-0.045);
   const sc = 1 + 0.3 * (1 - g);
   ctx.scale(sc, sc);
-  ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
+  ctx.fillStyle = COLORS.halo;
   ctx.fillRect(-sw / 2, -sh / 2, sw, sh);
   S.rect(-sw / 2, -sh / 2, sw, sh, { seed: 99, stroke: v.color, strokeWidth: 2.2, roughness: 1.4, bowing: 0.6 });
   write(S, v.word, 0, 2, { size: stampSize, color: v.color, align: "center", baseline: "middle", halo: false });

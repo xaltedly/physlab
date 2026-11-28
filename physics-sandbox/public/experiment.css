@@ -7,9 +7,9 @@
   transform: rotate(-2.5deg); display: inline-block; letter-spacing: 0.01em; white-space: nowrap;
   animation: xp-stamp 0.32s cubic-bezier(0.3, 1.6, 0.6, 1) both;
 }
-.xp-verdict.refuted { color: var(--red); background: rgba(198, 47, 56, 0.06); }
-.xp-verdict.supported { color: var(--leaf); background: rgba(35, 122, 80, 0.07); }
-.xp-verdict.partly { color: var(--amber); background: rgba(150, 96, 15, 0.07); }
+.xp-verdict.refuted { color: var(--red); background: var(--red-wash); }
+.xp-verdict.supported { color: var(--leaf); background: var(--leaf-wash); }
+.xp-verdict.partly { color: var(--amber); background: var(--amber-wash); }
 .xp-headline { font: 700 23px/1.15 var(--hand); color: var(--ink); margin: 0; flex: 1 1 160px; text-wrap: balance; }
 @keyframes xp-stamp { from { opacity: 0; transform: rotate(-2.5deg) scale(1.35); } to { opacity: 1; transform: rotate(-2.5deg) scale(1); } }
 
@@ -28,7 +28,7 @@
 .xp-table td:first-child { font: 700 19px/1 var(--hand); color: var(--pencil); width: 2.2em; }
 .xp-table tr.win td { font-weight: 700; }
 .xp-table tr.win td:first-child { color: var(--ink); }
-.xp-table tr.win td.out span { padding: 0 3px; margin-right: -3px; background: var(--marker); }
+.xp-table tr.win td.out span { padding: 0 3px; margin-right: -3px; background: linear-gradient(transparent 50%, var(--hl) 50%); }
 
 .xp-why .xp-v { font-size: 15px; }
 .xp-sens { margin: 0; font-size: 14px; color: var(--pencil); padding-left: 10px; border-left: 2px solid var(--marker); }

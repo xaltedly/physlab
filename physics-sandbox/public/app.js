@@ -6,7 +6,7 @@ import { parseOffline, parseProblem, explainOffline, describeScene, looksLikePro
 import { answerFor, workingFor, summarize, validAsked } from "./answers.js";
 import { SAMPLE_PROBLEMS } from "./problems.js";
 import { interpretSketch, parseSketchDetails, missingDetails, sketchToScene } from "./sketchrec.js";
-import { createSketch, COLORS } from "./sketch.js";
+import { createSketch, COLORS, refreshColors } from "./sketch.js";
 import { drawProjectile } from "./scenes/projectile.js";
 import { drawIncline } from "./scenes/incline.js";
 import { drawCollision } from "./scenes/collision.js";
@@ -72,6 +72,36 @@ state.results = solve(state.scene);
 state.byType[state.scene.type] = { scene: cloneScene(state.scene), results: state.results, prev: null };
 
 const S = createSketch(canvas);
+
+// ---------- theme ----------
+// The animated Vanta waves only run in the Waves theme (and stop when another theme is picked).
+let waves = null, wavesStarting = false;
+function syncWaves(theme) {
+  if (theme === "waves") {
+    if (waves || wavesStarting) return;
+    wavesStarting = true;
+    import("./backdrop.js").then((m) => m.startWaves(document.getElementById("backdrop")))
+      .then((effect) => { waves = effect; wavesStarting = false; if (document.documentElement.dataset.theme !== "waves") syncWaves("off"); })
+      .catch(() => { wavesStarting = false; });
+  } else if (waves) {
+    try { waves.destroy(); } catch {}
+    waves = null;
+    document.getElementById("backdrop")?.classList.remove("vanta-live");
+  }
+}
+const THEMES = ["waves", "chalkboard", "blueprint", "projector", "graph", "notebook"];
+const themeSelect = document.getElementById("themeSelect");
+function setTheme(name, save = true) {
+  const theme = THEMES.includes(name) ? name : "waves";
+  document.documentElement.dataset.theme = theme;
+  if (themeSelect) themeSelect.value = theme;
+  if (save) { try { localStorage.setItem("physlab-theme", theme); } catch {} }
+  refreshColors();
+  state.dirty = true;
+  syncWaves(theme);
+}
+setTheme(document.documentElement.dataset.theme, false);
+themeSelect?.addEventListener("change", () => setTheme(themeSelect.value));
 let sandbox = null;
 import("./sandbox.js")
   .then((m) => {
@@ -1013,7 +1043,7 @@ async function snapFromScreen() {
 
 const editing = () => {
   const el = document.activeElement;
-  return el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable);
+  return el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable);
 };
 
 window.addEventListener("paste", (e) => {
@@ -1108,7 +1138,7 @@ function statRows(r) {
       ["Time", r.holds ? "–" : u(r.time, "s")], ["Friction force", u(r.frictionForce, "N")], ["Heat", u(r.heat, "J")],
     ];
     case "collision": return [
-      [`${sw(COLORS.red)}Red mass`, u(r.m1, "kg")], [`${sw(COLORS.blue)}Blue mass`, u(r.m2, "kg")],
+      [`${sw("var(--red)")}Red mass`, u(r.m1, "kg")], [`${sw("var(--blue)")}Blue mass`, u(r.m2, "kg")],
       ["Bounciness", r.e === 0 ? "sticky" : r.e >= 1 ? "elastic" : sig(r.e)],
       ["Red velocity", `${sig(r.v1)} → ${r.collides ? sig(r.v1f) : "–"}`], ["Blue velocity", `${sig(r.v2)} → ${r.collides ? sig(r.v2f) : "–"}`],
       ["Momentum", `${sig(r.p)} → ${sig(r.collides ? r.pf : r.p)}`], ["KE lost", r.collides ? `${sig(r.keLost)} J (${sig(r.keLostPct, 2)}%)` : "–"],
@@ -1489,5 +1519,3 @@ import("./sketchpad.js").then((m) => {
   pad = m.createSketchpad({ stage: ui.stage, onDone: onSketchDone, onClose: onSketchClose });
 }).catch((err) => console.warn("Sketch to Reality unavailable:", err.message));
 document.getElementById("sketchBtn")?.addEventListener("click", () => { if (openSketch()) setReply("Sketch your setup: a slanted line for the ramp and a square for the block, or press Example. Then press Done."); });
-// Animated waves behind the app (skipped with reduced motion or without WebGL).
-import("./backdrop.js").then((m) => m.startWaves($("backdrop"))).catch(() => {});

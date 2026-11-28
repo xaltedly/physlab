@@ -1,6 +1,6 @@
 // Free-play Sandbox: a live Matter.js world (qualitative, unlike the closed-form labs) drawn with the sketch kit.
 // Matter 0.20 is loaded by index.html as a classic script, so it lives on window.Matter.
-import { COLORS } from "./sketch.js";
+import { COLORS, onColorsChange } from "./sketch.js";
 import { sig } from "./physics.js";
 
 const STEP = 1 / 120;          // fixed physics substep (s)
@@ -163,18 +163,24 @@ export function createSandbox(S, canvas) {
     if (!gen) return null;
     const p = b.plugin;
     if (p.kind === "ball") {
-      return gen.circle(0, 0, b.circleRadius * 2, { ...ROUGH, seed: p.seed, fill: p.color, fillStyle: "solid", strokeWidth: 1.4 });
+      return gen.circle(0, 0, b.circleRadius * 2, { ...ROUGH, seed: p.seed, fill: COLORS[p.color], fillStyle: "solid", strokeWidth: 1.4 });
     }
     const w = p.w / 2, h = p.h / 2;
     return gen.polygon([[-w, -h], [w, -h], [w, h], [-w, h]], {
-      ...ROUGH, seed: p.seed, fill: p.color, fillStyle: "hachure", hachureGap: 6, fillWeight: 1.2,
+      ...ROUGH, seed: p.seed, fill: COLORS[p.color], fillStyle: "hachure", hachureGap: 6, fillWeight: 1.2,
     });
   }
+
+  // A theme switch changes the ink and fill colours, so rebuild the cached hand-drawn shapes.
+  onColorsChange(() => {
+    ROUGH.stroke = COLORS.ink;
+    for (const b of [...balls, ...boxes]) if (b.plugin) b.plugin.drawable = makeDrawable(b);
+  });
 
   function addBall(i) {
     const r = 10 + Math.round(rng() * 12);
     const { x, y } = spawnPoint(r, i);
-    const color = rng() < 0.75 ? COLORS.red : COLORS.blue;
+    const color = rng() < 0.75 ? "red" : "blue";
     const b = Bodies.circle(x, y, r, {
       restitution: spec.bounciness, friction: 0.05, frictionAir: 0.006, density: 0.001,
       collisionFilter: { category: CAT_DYNAMIC, mask: 0xffffffff, group: 0 },
@@ -189,7 +195,7 @@ export function createSandbox(S, canvas) {
     const w = 28 + Math.round(rng() * 20);
     const h = 28 + Math.round(rng() * 20);
     const { x, y } = spawnPoint(Math.hypot(w, h) / 2, i);
-    const color = rng() < 0.7 ? COLORS.blue : COLORS.red;
+    const color = rng() < 0.7 ? "blue" : "red";
     const b = Bodies.rectangle(x, y, w, h, {
       angle: (rng() - 0.5) * 0.8,
       restitution: spec.bounciness, friction: 0.3, frictionAir: 0.006, density: 0.0012,
@@ -391,11 +397,11 @@ export function createSandbox(S, canvas) {
       ctx.restore();
     } else if (b.plugin.kind === "ball") {
       S.circle(b.position.x, b.position.y, b.circleRadius * 2, {
-        ...ROUGH, seed: b.plugin.seed, fill: b.plugin.color, fillStyle: "solid", strokeWidth: 1.4,
+        ...ROUGH, seed: b.plugin.seed, fill: COLORS[b.plugin.color], fillStyle: "solid", strokeWidth: 1.4,
       });
     } else {
       S.poly(b.vertices.map((v) => [v.x, v.y]), {
-        ...ROUGH, seed: b.plugin.seed, fill: b.plugin.color, fillStyle: "hachure", hachureGap: 6, fillWeight: 1.2,
+        ...ROUGH, seed: b.plugin.seed, fill: COLORS[b.plugin.color], fillStyle: "hachure", hachureGap: 6, fillWeight: 1.2,
       });
     }
   }
