@@ -23,7 +23,8 @@
     {
       "kind": "network",
       "domains": [
-        "localhost"
+        "localhost",
+        "physlab-kbci.onrender.com"
       ]
     }
   ],
@@ -31,7 +32,7 @@
     {
       "name": "PHYSICS_URL",
       "title": "PhysLab URL",
-      "description": "Where the PhysLab web app is running.",
+      "description": "Where the PhysLab web app is running: http://localhost:5173 locally, or https://physlab-kbci.onrender.com for the hosted copy.",
       "type": "text",
       "default": "http://localhost:5173"
     }
