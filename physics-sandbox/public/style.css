@@ -1,0 +1,225 @@
+:root {
+  --bg: #0b0f17;
+  --surface: #121826;
+  --surface-2: #1a2233;
+  --border: #263049;
+  --text: #e8edf7;
+  --muted: #8b97b0;
+  --accent: #7c9cff;
+  --accent-2: #ff5fa2;
+  --red: #ff5b5b;
+  --blue: #4da3ff;
+  --good: #3ddc97;
+  --warn: #ffc857;
+  --radius: 14px;
+  font-family: "Inter", system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  min-height: 100vh;
+}
+
+kbd {
+  font-family: "JetBrains Mono", monospace;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 1px 6px;
+  font-size: 0.85em;
+}
+
+/* ---------- top bar ---------- */
+.topbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 14px 24px; border-bottom: 1px solid var(--border); flex-wrap: wrap;
+}
+.brand { display: flex; align-items: baseline; gap: 12px; }
+.logo { color: var(--accent-2); font-size: 1.4rem; }
+.brand h1 { margin: 0; font-size: 1.5rem; font-weight: 800; letter-spacing: -0.02em; }
+.tagline { color: var(--muted); }
+.controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+.pill {
+  font-size: 0.85rem; padding: 6px 12px; border-radius: 999px;
+  background: var(--surface-2); border: 1px solid var(--border); color: var(--muted);
+}
+.pill.claude { color: var(--good); border-color: color-mix(in srgb, var(--good) 40%, transparent); }
+.pill.offline { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); }
+
+.btn {
+  font: inherit; font-weight: 600; color: var(--text); cursor: pointer;
+  background: var(--accent); border: none; border-radius: 10px; padding: 8px 14px;
+}
+.btn.ghost { background: var(--surface-2); border: 1px solid var(--border); }
+.btn.ghost[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.btn:focus-visible, .mic:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---------- main ---------- */
+.layout {
+  display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; padding: 16px 24px; min-height: 0;
+}
+.stage {
+  position: relative; background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); min-height: 420px; overflow: hidden;
+}
+#canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.banner {
+  position: absolute; top: 16px; left: 50%; transform: translateX(-50%);
+  background: color-mix(in srgb, var(--warn) 18%, var(--surface)); color: var(--warn);
+  border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
+  padding: 8px 16px; border-radius: 999px; font-weight: 600;
+}
+.speed-badge {
+  position: absolute; top: 16px; right: 16px; font-family: "JetBrains Mono", monospace;
+  background: var(--accent); color: #0b0f17; padding: 4px 10px; border-radius: 8px; font-weight: 700;
+}
+
+.panel {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 18px; display: flex; flex-direction: column; gap: 14px; min-height: 0; overflow: auto;
+}
+.panel h2 { margin: 0; font-size: 1.1rem; }
+.stats { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+.stats th { text-align: right; color: var(--muted); font-weight: 600; font-size: 0.8rem; padding: 4px 6px; }
+.stats th:first-child { text-align: left; }
+.stats td { padding: 7px 6px; border-top: 1px solid var(--border); text-align: right; font-family: "JetBrains Mono", monospace; }
+.stats td:first-child { text-align: left; font-family: inherit; color: var(--muted); }
+.stats td.prev { color: var(--muted); }
+.stats td.changed { color: var(--accent); font-weight: 700; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: middle; }
+
+.reply { background: var(--surface-2); border-radius: 12px; padding: 12px 14px; border-left: 3px solid var(--accent-2); }
+.reply-label, .history-label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.reply p { margin: 6px 0 0; font-size: 1.05rem; line-height: 1.45; }
+.reply.thinking p { color: var(--muted); }
+.history { margin: 0; padding-left: 20px; color: var(--muted); font-size: 0.9rem; display: flex; flex-direction: column; gap: 4px; }
+.history li span { font-size: 0.75rem; margin-left: 6px; }
+
+/* ---------- dock ---------- */
+.dock {
+  display: flex; gap: 18px; align-items: center; padding: 14px 24px 20px;
+  border-top: 1px solid var(--border);
+}
+.mic {
+  flex: none; width: 112px; height: 112px; border-radius: 50%; border: none; cursor: pointer;
+  background: radial-gradient(circle at 35% 30%, #a7b9ff, var(--accent));
+  color: #0b0f17; font: inherit; font-weight: 700; display: grid; place-items: center; align-content: center; gap: 2px;
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent-2) 60%, transparent);
+  transition: transform 0.1s;
+  user-select: none; touch-action: none;
+}
+.mic-icon { font-size: 2rem; }
+.mic-text { font-size: 0.8rem; }
+.mic.listening {
+  background: radial-gradient(circle at 35% 30%, #ffb3d4, var(--accent-2));
+  transform: scale(1.06);
+  animation: pulse 1.2s infinite;
+}
+.mic:disabled { opacity: 0.4; cursor: not-allowed; }
+@keyframes pulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent-2) 55%, transparent); }
+  100% { box-shadow: 0 0 0 26px transparent; }
+}
+.input-col { flex: 1; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.transcript { font-size: 1.35rem; font-weight: 600; min-height: 1.8em; color: var(--muted); }
+.transcript.live { color: var(--text); }
+.text-form { display: flex; gap: 8px; }
+.text-form input {
+  flex: 1; font: inherit; color: var(--text); background: var(--surface-2);
+  border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; min-width: 0;
+}
+.chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.chip {
+  font: inherit; font-size: 0.85rem; color: var(--text); background: var(--surface);
+  border: 1px solid var(--border); border-radius: 999px; padding: 6px 12px; cursor: pointer;
+}
+.chip:hover { border-color: var(--accent); }
+
+@media (max-width: 900px) {
+  .layout { grid-template-columns: minmax(0, 1fr); padding: 12px 16px; }
+  .panel, .stage { min-width: 0; }
+  .dock > * { min-width: 0; }
+  .stage { min-height: 300px; }
+  .dock { flex-direction: column; align-items: stretch; padding: 12px 16px; }
+  .mic { width: 100%; height: 64px; border-radius: 14px; grid-auto-flow: column; }
+  .tagline { display: none; }
+  .topbar { padding: 12px 16px; }
+}
+.stats td:not(:first-child) { white-space: nowrap; }
+
+/* ---------- VoiceOS pill ---------- */
+.pill.live { color: var(--good); border-color: color-mix(in srgb, var(--good) 45%, transparent); }
+.pill.flash { animation: pillflash 1.2s ease-out; }
+@keyframes pillflash {
+  0% { background: color-mix(in srgb, var(--good) 45%, var(--surface-2)); color: #0b0f17; }
+  100% { background: var(--surface-2); }
+}
+
+/* ---------- caption overlay (what was just said) ---------- */
+.caption {
+  position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%);
+  max-width: min(82%, 760px); text-align: center;
+  background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(6px);
+  border: 1px solid var(--border); border-radius: 16px; padding: 12px 20px;
+  font-size: 1.35rem; font-weight: 600; line-height: 1.35;
+  transition: opacity 0.5s;
+}
+.caption .src { display: block; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); margin-bottom: 4px; }
+.caption.voiceos { border-color: color-mix(in srgb, var(--good) 55%, transparent); }
+.caption.voiceos .src { color: var(--good); }
+.caption.fade { opacity: 0; }
+
+/* ---------- guided demo ---------- */
+.tour {
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface-2));
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px;
+}
+.tour-head { display: flex; justify-content: space-between; align-items: center; font-weight: 700; color: var(--accent); }
+.tour-x { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 1rem; }
+.tour-label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.tour-say { margin: 0; font-size: 1.15rem; font-weight: 700; line-height: 1.35; }
+.tour-hint { margin: 0; color: var(--muted); font-size: 0.9rem; }
+.tour-actions { display: flex; gap: 6px; margin-top: 4px; }
+.tour-actions .btn { padding: 6px 12px; font-size: 0.9rem; }
+
+/* ---------- VoiceOS hotkey panel (primary voice pathway) ---------- */
+.hotkey {
+  flex: none; width: 260px; padding: 16px 18px; border-radius: 18px;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--good) 14%, var(--surface)), var(--surface));
+  border: 1px solid color-mix(in srgb, var(--good) 35%, var(--border));
+  display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center;
+  transition: box-shadow 0.15s, border-color 0.15s;
+}
+.keys { display: flex; align-items: center; gap: 8px; }
+.keycap {
+  font-family: "JetBrains Mono", monospace; font-weight: 700; font-size: 1.15rem;
+  min-width: 64px; padding: 10px 12px; border-radius: 10px;
+  background: var(--surface-2); border: 1px solid var(--border);
+  box-shadow: 0 4px 0 #05070c; transition: transform 0.08s, box-shadow 0.08s, background 0.1s;
+}
+.keycap.down { transform: translateY(3px); box-shadow: 0 1px 0 #05070c; background: var(--good); color: #0b0f17; }
+.plus { color: var(--muted); font-weight: 700; }
+.hotkey-title { font-weight: 800; font-size: 1.05rem; }
+.hotkey-status { font-size: 0.85rem; color: var(--muted); }
+.hotkey.connected .hotkey-status { color: var(--good); }
+.hotkey.listening { border-color: var(--good); box-shadow: 0 0 0 4px color-mix(in srgb, var(--good) 30%, transparent); animation: pulse-good 1.2s infinite; }
+@keyframes pulse-good {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--good) 45%, transparent); }
+  100% { box-shadow: 0 0 0 22px transparent; }
+}
+.mic-small { white-space: nowrap; }
+.mic-small.listening { border-color: var(--accent-2); color: var(--accent-2); }
+.mic-small:disabled { opacity: 0.45; cursor: not-allowed; }
+.caption.listening { border-color: var(--good); }
+.caption.listening .src { color: var(--good); }
+
+@media (max-width: 900px) {
+  .hotkey { width: 100%; flex-direction: row; justify-content: center; flex-wrap: wrap; }
+}

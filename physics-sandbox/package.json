@@ -1,0 +1,14 @@
+{
+  "name": "physicsvoice",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Voice-driven physics lab demo (hackathon)",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node test/physics.test.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0"
+  }
+}

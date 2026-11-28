@@ -1,0 +1,12 @@
+{
+  "name": "physicsvoice-voiceos-integration",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "verify": "bun verify.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  }
+}

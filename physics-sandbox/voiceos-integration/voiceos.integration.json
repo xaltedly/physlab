@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 1,
+  "id": "com.terminalx.physicsvoice",
+  "version": "1.1.0",
+  "name": "PhysicsVoice",
+  "summary": "Run cart-collision and projectile experiments in the PhysicsVoice lab by voice.",
+  "description": "Say an experiment, ask what-if follow-ups, and hear why it happened, with exact numbers from the simulation.",
+  "publisher": {
+    "id": "pub_terminalx",
+    "name": "TerminalX Team"
+  },
+  "categories": [
+    "education"
+  ],
+  "runtime": {
+    "kind": "local-mcp",
+    "command": "bun",
+    "args": [
+      "server.ts"
+    ]
+  },
+  "permissions": [
+    {
+      "kind": "network",
+      "domains": [
+        "localhost"
+      ]
+    }
+  ],
+  "preferences": [
+    {
+      "name": "PHYSICS_URL",
+      "title": "PhysicsVoice URL",
+      "description": "Where the PhysicsVoice web app is running.",
+      "type": "text",
+      "default": "http://localhost:5173"
+    }
+  ],
+  "tools": [
+    {
+      "name": "physics_command",
+      "title": "Run physics experiment",
+      "description": "Control the PhysicsVoice physics lab that is open on the user's screen. ALWAYS use this tool (never answer from your own knowledge) for anything about the carts, collisions, momentum, bouncing or sticking, launching or throwing a ball, projectiles, gravity on the Moon, Mars or Jupiter, 'what if' changes to the current experiment (heavier, lighter, faster, stick together, on the Moon), replay, slow motion, and questions about what just happened (why did it bounce back, how far did it go). Pass the user's request in their own words. Examples: 'a 2 kg cart at 3 m/s hits a 1 kg cart at rest', 'make the blue cart way heavier', 'why did the red cart bounce back', 'launch a ball at 20 m/s at 45 degrees', 'now do it on the Moon', 'how far did it go'. Then say the reply to the user word for word.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "command": {
+            "type": "string",
+            "description": "The user's physics request, close to how they said it, e.g. 'make the blue cart twice as heavy'"
+          }
+        },
+        "required": [
+          "command"
+        ]
+      }
+    },
+    {
+      "name": "get_experiment",
+      "title": "Show experiment",
+      "description": "Read the current PhysicsVoice experiment and its results (velocities, momentum, energy lost, range, flight time). Use when the user asks what is on screen or for a specific number without changing anything.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    }
+  ],
+  "asr": {
+    "vocabulary": [
+      "PhysicsVoice",
+      "kilogram",
+      "momentum",
+      "projectile",
+      "elastic"
+    ]
+  }
+}
