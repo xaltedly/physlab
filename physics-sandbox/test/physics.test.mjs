@@ -7,6 +7,7 @@ import {
 import { parseOffline, parseProblem, explainOffline, normalize, looksLikeProblem } from "../public/parser.js";
 import { answerFor, workingFor, summarize, ASKED } from "../public/answers.js";
 import { SAMPLE_PROBLEMS } from "../public/problems.js";
+import { buildScenario, keyResults, scenarioAnswer, valueRows } from "../public/scenario.js";
 
 let passed = 0;
 function test(name, fn) {
@@ -374,6 +375,58 @@ test("answers and summaries are speech/JSON safe", () => {
       const a = answerFor(r, key);
       assert.ok(a && a.text && a.spoken && !/NaN|undefined/.test(a.text + a.spoken), `${type}.${key}`);
     }
+  }
+});
+
+// ---------- structured scenarios (build_scenario, no LLM) ----------
+test("build_scenario: projectile off a cliff matches the soccer problem", () => {
+  const b = buildScenario({ type: "projectile", speed: 18, angle: 35, height: 12, asked: "range", problemText: " A ball… " });
+  assert.equal(b.ok, true);
+  assert.equal(b.problemText, "A ball…");
+  const { raw, summary } = keyResults(b.scene);
+  close(summary.range, 43.31); close(summary.vx, 18 * Math.cos(35 * Math.PI / 180)); close(summary.vy, 18 * Math.sin(35 * Math.PI / 180));
+  assert.equal(scenarioAnswer(raw, b.type, b.asked).key, "range");
+  assert.equal(b.scene.projectile.gravity, 9.81);
+});
+test("build_scenario: maps incline/collision/pendulum argument names", () => {
+  const inc = buildScenario({ type: "incline", rampAngle: 25, mass: 5, friction: 0.15, length: 3, initialSpeed: 1 });
+  assert.deepEqual({ ...inc.scene.incline, planet: undefined }, { mass: 5, angle: 25, friction: 0.15, length: 3, v0: 1, gravity: 9.81, planet: undefined });
+  const col = buildScenario({ type: "collision", mass1: 1200, velocity1: 15, mass2: 900, collisionType: "sticky" });
+  assert.equal(col.scene.collision.restitution, 0); assert.equal(col.scene.collision.v2, 0);
+  close(keyResults(col.scene).summary.v1_after, 8.571);
+  assert.equal(buildScenario({ type: "collision", mass1: 2, velocity1: 3, mass2: 1 }).scene.collision.restitution, 1);
+  const pen = buildScenario({ type: "pendulum", length: "1.5", gravity: "1.62" }); // card edits arrive as text
+  assert.equal(pen.ok, true); assert.equal(pen.scene.pendulum.length, 1.5); assert.equal(pen.scene.pendulum.amplitude, 8);
+  assert.equal(pen.scene.pendulum.planet, "Moon");
+});
+test("build_scenario: rejects bad input with a reason, never clamps", () => {
+  const bad = [
+    [{ type: "rocket" }, /projectile, incline, collision or pendulum/],
+    [{ type: "projectile", speed: 20, angle: 120 }, /between 0 and 90 degrees\. You gave 120/],
+    [{ type: "projectile", speed: 20 }, /launch angle/],
+    [{ type: "projectile", speed: 0, angle: 30 }, /nothing moves/],
+    [{ type: "incline", rampAngle: 30, mass: -2 }, /mass must be between/],
+    [{ type: "incline", rampAngle: "steep" }, /has to be a number/],
+    [{ type: "collision", mass1: 2, velocity1: 3, mass2: 1, collisionType: "bouncy" }, /elastic or sticky/],
+    [{ type: "pendulum", length: 2, gravity: 100 }, /Gravity must be between/],
+  ];
+  for (const [args, re] of bad) {
+    const b = buildScenario(args);
+    assert.equal(b.ok, false, JSON.stringify(args));
+    assert.match(b.error, re);
+  }
+});
+test("build_scenario: card rows stay within glance limits", () => {
+  for (const args of [
+    { type: "projectile", speed: 18, angle: 35, height: 12 },
+    { type: "incline", rampAngle: 25, mass: 5, friction: 0.15, length: 3 },
+    { type: "collision", mass1: 1200, velocity1: 15, mass2: 900, collisionType: "sticky" },
+    { type: "pendulum", length: 1.5 },
+  ]) {
+    const b = buildScenario(args);
+    const rows = valueRows(b.type, b.values);
+    assert.ok(rows.length >= 1 && rows.length <= 5);
+    for (const [k, v] of rows) assert.ok(k.length <= 32 && v.length <= 64 && !/NaN|undefined/.test(v), `${k}: ${v}`);
   }
 });
 

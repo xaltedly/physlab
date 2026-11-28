@@ -40,7 +40,22 @@ const served = tools.map((t) => t.name).sort();
 const declared = manifest.tools.map((t: { name: string }) => t.name).sort();
 check(JSON.stringify(served) === JSON.stringify(declared), `tools match manifest — ${served.join(", ")}`);
 
-check(manifest.tools.every((t: any) => !t.confirmation), "no confirmation cards (all tools are instantly reversible)");
+// Only build_scenario asks first (the student reviews the values the agent read); everything else is instantly reversible.
+const CONFIRMED = new Set(["build_scenario"]);
+check(
+  manifest.tools.every((t: any) => Boolean(t.confirmation) === CONFIRMED.has(t.name)),
+  `confirmation cards only on: ${[...CONFIRMED].join(", ")}`,
+);
+for (const t of manifest.tools.filter((t: any) => t.confirmation)) {
+  const props = Object.keys(t.inputSchema?.properties ?? {});
+  const bound = [...JSON.stringify(t.confirmation).matchAll(/\{\{\s*([\w.]+)\s*\}\}/g)].map((m) => m[1].split(".")[0]);
+  const missing = [...new Set(bound)].filter((b) => !props.includes(b));
+  const actions = JSON.stringify(t.confirmation.root?.footer ?? []);
+  check(
+    t.confirmation.schemaVersion === 1 && missing.length === 0 && actions.includes('"confirm"') && actions.includes('"cancel"'),
+    `${t.name} confirmation: ${bound.length} bindings all in inputSchema, confirm + cancel actions${missing.length ? ` (missing: ${missing.join(", ")})` : ""}`,
+  );
+}
 check((manifest.asr?.vocabulary?.length ?? 0) <= 10, "asr vocabulary is ≤ 10 terms");
 
 const SOCCER =
@@ -67,12 +82,25 @@ const calls: Array<[string, Record<string, unknown>, string?, string?]> = [
   ["load_problem", { problem: SOCCER }, "43.3"],
   ["get_experiment", {}],
   ["physics_command", { command: "bake me a chocolate cake" }],
+  // build_scenario: values the agent extracted itself (no LLM in PhysLab). Same soccer problem → same 43.3 m.
+  ["build_scenario", { type: "projectile", speed: 18, angle: 35, height: 12, asked: "range", problemText: SOCCER }, "43.3"],
+  // Help with the pinned problem: simulate it, Claude writes a spoken walkthrough from the exact numbers.
+  ["physics_command", { command: "can you help me with this question?" }, "43.3"],
+  ["build_scenario", { type: "incline", rampAngle: 25, mass: 5, friction: 0.15, length: 3 }],
+  ["build_scenario", { type: "collision", mass1: 1200, velocity1: 15, mass2: 900, velocity2: 0, collisionType: "sticky" }, "8.57"],
+  ["build_scenario", { type: "pendulum", length: "1.5", gravity: "1.62" }], // card edits can arrive as text
+];
+// build_scenario must refuse bad values with a speakable reason (never clamp silently).
+const rejects: Array<[Record<string, unknown>, string]> = [
+  [{ type: "projectile", speed: 20, angle: 120 }, "between 0 and 90"],
+  [{ type: "incline", rampAngle: 30, mass: -2 }, "mass"],
+  [{ type: "collision", mass1: 2, velocity1: 3 }, "second cart mass"],
 ];
 // Spoken replies must read cleanly aloud: no unit symbols, arrows, markup or leaked placeholders.
 const UNSPEAKABLE = /undefined|NaN|null|Infinity|\[object|m\/s|°|²|→|←|≈|×|[{}<>\[\]*#_|~^]/;
 
 for (const [name, args, expect, expectAction] of calls) {
-  const label = args.command ? `"${args.command}"` : args.problem ? `"${String(args.problem).slice(0, 40)}…"` : "";
+  const label = args.command ? `"${args.command}"` : args.problem ? `"${String(args.problem).slice(0, 40)}…"` : args.type ? `${args.type} ${JSON.stringify({ ...args, type: undefined, problemText: args.problemText ? "…" : undefined })}` : "";
   try {
     const res: any = await client.callTool({ name, arguments: args });
     const text = res.content?.[0]?.text;
@@ -105,6 +133,16 @@ for (const [name, args, expect, expectAction] of calls) {
     }
   } catch (e) {
     check(false, `${name} call failed: ${e}`);
+  }
+}
+
+for (const [args, expect] of rejects) {
+  try {
+    const res: any = await client.callTool({ name: "build_scenario", arguments: args });
+    const text = String(res.content?.[0]?.text ?? "");
+    check(Boolean(res.isError) && text.toLowerCase().includes(expect.toLowerCase()), `build_scenario rejects ${JSON.stringify(args)} → "${text}"`);
+  } catch (e) {
+    check(String(e).toLowerCase().includes(expect.toLowerCase()), `build_scenario rejects ${JSON.stringify(args)} → ${e}`);
   }
 }
 

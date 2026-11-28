@@ -231,6 +231,7 @@ async function runCommand(text, source) {
 
   // A whole word problem said or pasted as a command goes straight to the problem reader, and
   // "simulate the problem on my screen" is recognized locally so it never depends on the network.
+  if (asksForHelp(text)) return helpWithProblem(source, text);
   if (looksLikeProblem(text)) return loadProblemNow({ text, source });
   await labReady; // the engines load in a few ms; never skip them because a command arrived first
   const seq = ++commandSeq;
@@ -811,7 +812,90 @@ async function loadProblemNow({ text = "", image = null, mediaType = "image/jpeg
   const scene = keepOtherLabs(sanitizeScene(out.scene, state.scene));
   const asked = validAsked(scene.type, out.asked);
   state.problem = { text: (out.problemText || text).trim(), asked, type: scene.type, scene: cloneScene(scene), brain, fresh: true };
+  // A screenshot is only read and pinned: nothing runs until the student asks VoiceOS for help with it.
+  if (image) return pinForHelp(source);
   return runPinnedProblem(source, null, brain);
+}
+
+const HELP_PHRASE = "Can you help me with this question?";
+
+/** Show the pinned problem without simulating it; the student asks VoiceOS for help when ready. */
+function pinForHelp(source) {
+  const p = state.problem;
+  p.awaitingHelp = true;
+  renderProblem();
+  const say = `I've read the question. When you're ready, ask VoiceOS: “${HELP_PHRASE}”`;
+  setReply(say, "PhysLab says");
+  ui.transcript.textContent = "Question read and pinned. Hold Ctrl + Alt and ask VoiceOS for help.";
+  ui.transcript.classList.remove("live");
+  pushHistory(`Problem: ${p.text.slice(0, 60)}${p.text.length > 60 ? "…" : ""}`, p.brain, source, "solve_problem");
+  reportState();
+  return { action: "solve_problem", say, brain: p.brain, ...snapshot() };
+}
+
+/** "Can you help me with this question?" / "walk me through the problem" (about the pinned problem). */
+function asksForHelp(text) {
+  const t = text.toLowerCase();
+  const help = /\b(help|walk me through|teach me|stuck|how do (?:i|you|we) (?:solve|do|work|answer))\b|\bexplain (?:this|the) (?:problem|question)\b/.test(t);
+  const about = /\b(problem|question|exercise|homework|worksheet)\b/.test(t) || (state.problem?.awaitingHelp && /\b(this|it|that)\b/.test(t));
+  return Boolean(state.problem?.scene) && help && about;
+}
+
+/**
+ * Help with the pinned problem: run its simulation, and have Claude (server) write a short spoken walkthrough
+ * from the exact numbers. VoiceOS speaks it; the browser stays silent. Falls back to the answer if Claude fails.
+ */
+async function helpWithProblem(source, text) {
+  await labReady;
+  const p = state.problem;
+  p.awaitingHelp = false;
+  setThinking(true, "Working through the question…");
+  const running = runPinnedProblem(source, text, p.brain ?? "Offline"); // computes the answer now, animates
+  const working = workingFor(state.results).map((l) => l.text);
+  let help = null;
+  if (claudeReady() && p.answer) {
+    try {
+      const out = await postJson("/api/help", {
+        problem: p.text, asked: p.answer.label, answer: p.answer.text, working, results: summarize(state.results),
+      }, 12_000);
+      if (typeof out?.say === "string" && out.say.trim()) { help = out.say.trim(); claudeOk(); }
+    } catch (err) {
+      claudeFailed(err);
+    }
+  }
+  setThinking(false);
+  const result = await running;
+  const say = help ?? (p.answer ? `${p.answer.spoken} Press Show working to see every step.` : describeScene(p.scene));
+  setReply(say, source === "voiceos" ? "VoiceOS says" : "PhysLab says");
+  state.pendingSpeech = null;
+  return { ...result, say, brain: help ? "Claude" : result.brain };
+}
+
+// ---------- Structured scenarios (VoiceOS build_scenario) ----------
+// VoiceOS's agent already extracted the values and the server validated them: no Claude, no parser, just physics.
+function loadStructured(args, jobId = null) {
+  return enqueue(() => (jobId && cancelledJobs.has(jobId) ? SKIPPED : runStructured(args).catch((err) => failed(err))));
+}
+
+async function runStructured({ scene: raw, asked = null, problemText = "" }) {
+  const source = "voiceos";
+  clearTimeout(thinkingTimer);
+  flashVoiceOS();
+  await labReady;
+  const scene = keepOtherLabs(sanitizeScene(raw, state.scene));
+  const text = problemText ? `Problem: ${problemText.slice(0, 60)}${problemText.length > 60 ? "…" : ""}` : describeScene(scene);
+  showCaption(text.length > 90 ? `${text.slice(0, 88)}…` : text, source);
+  ui.transcript.textContent = `“${text}”`;
+  ui.transcript.classList.add("live");
+  if (problemText) {
+    state.problem = { text: problemText, asked: validAsked(scene.type, asked), type: scene.type, scene: cloneScene(scene), brain: "VoiceOS", fresh: true };
+    return runPinnedProblem(source, null, "VoiceOS");
+  }
+  applyScene(scene);
+  const result = resultLine(state.results);
+  const say = `${describeScene(scene)}${result ? ` ${result}` : ""}`;
+  finish({ text, source, say, brain: "VoiceOS", action: "run" });
+  return outcome("run", say, "VoiceOS");
 }
 
 /** Simulate the pinned problem (again) and answer it. */
@@ -918,7 +1002,7 @@ function renderProblem(error = null) {
     ui.problemAsked.textContent = "";
     ui.problemAnswer.textContent = error ? "" : "?";
     ui.problemAnswer.className = "problem-answer pending";
-    ui.problemNote.textContent = error ?? "Say “simulate the problem on my screen” to run it.";
+    ui.problemNote.textContent = error ?? (p.awaitingHelp ? `Ask VoiceOS: “${HELP_PHRASE}”` : "Say “simulate the problem on my screen” to run it.");
     ui.workingBtn.hidden = true;
     ui.working.hidden = true;
     return;
@@ -1107,7 +1191,7 @@ function setThinking(on, text = "Thinking…") {
 
 function pushHistory(text, brain, source, action) {
   const src = { voiceos: "VoiceOS", voice: "mic", typed: "typed", tab: "tab" }[source] ?? source;
-  const how = brain === "Claude" ? "Claude" : state.claude ? "instant" : "offline";
+  const how = brain === "Claude" ? "Claude" : brain === "VoiceOS" ? "structured" : state.claude ? "instant" : "offline";
   const kind = { test_claim: " · experiment", reverse_goal: " · reverse physics", unsupported: " · not understood" }[action] ?? "";
   state.history.unshift({ text, tag: `${src} · ${how}${kind}` });
   state.history = state.history.slice(0, 7);
@@ -1310,8 +1394,10 @@ if ("speechSynthesis" in window) {
   pickVoice();
   speechSynthesis.addEventListener?.("voiceschanged", pickVoice);
 }
+// Only VoiceOS talks: the browser's own voice is off (set to true to have typed commands read aloud again).
+const BROWSER_VOICE = false;
 function speak(msg) {
-  if (state.muted || !msg || !("speechSynthesis" in window)) return;
+  if (!BROWSER_VOICE || state.muted || !msg || !("speechSynthesis" in window)) return;
   try {
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(msg.replace(/·/g, ","));
@@ -1455,7 +1541,9 @@ function connectVoiceOS() {
     if (msg.type !== "command") return;
     let result;
     try {
-      result = msg.problem
+      result = msg.structured
+        ? await loadStructured(msg.structured, msg.id)
+        : msg.problem
         ? await loadProblem({ text: msg.problem, source: "voiceos" }, msg.id)
         : await handleCommand(msg.command, "voiceos", msg.id);
     } catch (err) {
