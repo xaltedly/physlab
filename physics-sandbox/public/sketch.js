@@ -2,9 +2,13 @@
 // shimmering every frame), handwritten labels in Caveat, crisp ink lines where accuracy matters.
 import rough from "/vendor/rough.js";
 
+// Notebook palette, mirrored from style.css :root.
 export const COLORS = {
   paper: "#F8FAFD",
+  sheet: "#FFFFFF",
+  sky: "#EEF3FA",
   grid: "#DCE5F0",
+  rule: "#E3EAF3",
   ink: "#1E2A44",
   pencil: "#56637A",
   faint: "#AEB9CC",
@@ -12,10 +16,18 @@ export const COLORS = {
   blue: "#2D6CDF",
   marker: "#FFE15A",
   leaf: "#237A50",
+  amber: "#96600F",
+  heat: "#E59A2E",
+  halo: "rgba(255, 255, 255, 0.92)",
 };
 
-const HAND = '"Caveat", "Segoe Print", "Comic Sans MS", cursive';
-const UI = '"Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif';
+/** Canvas UI labels use Atkinson Hyperlegible; "hand" labels use the Caveat handwriting. */
+export const FONT = '"Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif';
+export const HAND_FONT = '"Caveat", "Segoe Print", "Comic Sans MS", cursive';
+export const HAND_SCALE = 1;
+export function canvasFont(weight, size, hand = false) {
+  return `${weight} ${size}px ${hand ? HAND_FONT : FONT}`;
+}
 
 export function createSketch(canvas) {
   const ctx = canvas.getContext("2d");
@@ -40,10 +52,10 @@ export function createSketch(canvas) {
   S.poly = (pts, o = {}) => rc.polygon(pts, base(o));
   S.path = (pts, o = {}) => rc.linearPath(pts, base(o));
 
-  /** Handwritten label. */
+  /** Label sized like the old handwriting (see HAND_SCALE). */
   S.hand = (str, x, y, { size = 20, color = COLORS.ink, align = "left", weight = 600, baseline = "alphabetic" } = {}) => {
     ctx.fillStyle = color;
-    ctx.font = `${weight} ${size}px ${HAND}`;
+    ctx.font = canvasFont(weight, size, true);
     ctx.textAlign = align;
     ctx.textBaseline = baseline;
     ctx.fillText(str, x, y);
@@ -52,7 +64,7 @@ export function createSketch(canvas) {
   /** Plain UI label (numbers, axes). */
   S.text = (str, x, y, { size = 15, color = COLORS.pencil, align = "left", weight = 400, baseline = "alphabetic" } = {}) => {
     ctx.fillStyle = color;
-    ctx.font = `${weight} ${size}px ${UI}`;
+    ctx.font = canvasFont(weight, size);
     ctx.textAlign = align;
     ctx.textBaseline = baseline;
     ctx.fillText(str, x, y);
@@ -111,9 +123,9 @@ export function createSketch(canvas) {
     ctx.restore();
   };
 
-  /** Width of a handwritten label, for placing highlights. */
+  /** Width of a hand-sized label, for placing highlights. */
   S.handWidth = (str, size = 20, weight = 600) => {
-    ctx.font = `${weight} ${size}px ${HAND}`;
+    ctx.font = canvasFont(weight, size, true);
     return ctx.measureText(str).width;
   };
 

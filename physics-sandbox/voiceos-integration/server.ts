@@ -1,6 +1,6 @@
 /**
- * PhysicsVoice — VoiceOS integration (standard MCP over stdio, launched by VoiceOS as `bun server.ts`).
- * Tools call the PhysicsVoice web app (../server.mjs), which relays commands to the open browser tab.
+ * PhysLab — VoiceOS integration (standard MCP over stdio, launched by VoiceOS as `bun server.ts`).
+ * Tools call the PhysLab web app (../server.mjs), which relays commands to the open browser tab.
  * Never console.log here: stdout is the MCP channel. Use console.error (shows in VoiceOS logs).
  */
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -36,20 +36,33 @@ async function api<T>(path: string, init?: RequestInit, timeoutMs = 8000): Promi
     });
   } catch (err) {
     if ((err as Error)?.name === "TimeoutError") {
-      throw new Error("PhysicsVoice took too long to answer. Try again in a moment.");
+      throw new Error("PhysLab took too long to answer. Try again in a moment.");
     }
-    throw new Error(`Couldn't reach PhysicsVoice at ${BASE}. Is the web app running (npm start)?`);
+    throw new Error(`Couldn't reach PhysLab at ${BASE}. Is the web app running (npm start)?`);
   }
   const body: any = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body?.error || `PhysicsVoice returned ${res.status}`);
+  if (!res.ok) throw new Error(body?.error || `PhysLab returned ${res.status}`);
   return body as T;
 }
 
 type Results = Record<string, any> | null;
 type Problem = { text: string; asked: string; label: string; answer: string; answerSpoken: string } | null;
+type Trial = { id?: string; label?: string; outcomeText?: string };
+type Experiment = { headline?: string; verdict?: string; say?: string } | null;
+type ExperimentDetail = {
+  topic?: string; variableLabel?: string; variableUnit?: string; outcomeLabel?: string; outcomeUnit?: string;
+  trials?: Trial[]; sensitivity?: unknown;
+} | null;
+type Goal = { ok?: boolean; achieved?: string } | null;
+type GoalDetail = {
+  changed?: Array<{ label?: string; unit?: string; from?: unknown; to?: unknown }>;
+  achievedText?: string; sensitivity?: unknown;
+} | null;
 type Outcome = {
   action: string; say: string; brain: string; scene: any;
   results: Results; previousResults: Results; problem?: Problem;
+  experiment?: Experiment; experimentDetail?: ExperimentDetail;
+  goal?: Goal; goalDetail?: GoalDetail;
 };
 type Block = Record<string, unknown> & { type: string };
 
@@ -130,18 +143,85 @@ function labBlocks(r: Results): Block[] {
 
 /** Glance card: header, then the problem's answer (if any), then lab details. Always 1-3 blocks. */
 function resultBlocks(r: Results, trailing: string, problem?: Problem): Block[] {
-  const header: Block = { type: "header", title: "PhysicsVoice", icon: problem ? "sparkle" : "bolt", trailing };
+  const header: Block = { type: "header", title: "PhysLab", icon: problem ? "sparkle" : "bolt", trailing };
   const blocks: Block[] = [header];
   if (problem) blocks.push({ type: "keyValue", pairs: [[problem.label || "Answer", problem.answer]] });
   blocks.push(...labBlocks(r));
   return blocks.slice(0, 3);
 }
 
+const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+/** Sensitivity arrives as a string, {text}, or an array of either; return the non-empty texts. */
+const sensTexts = (s: unknown): string[] =>
+  (Array.isArray(s) ? s : [s]).map((x) => str(typeof x === "object" && x ? (x as any).text : x)).filter(Boolean);
+const val = (v: unknown) => (typeof v === "number" ? (Number.isFinite(v) ? sig(v) : "–") : str(v) || "–");
+
+const VERDICT_WORD: Record<string, string> = { refuted: "Disproved", supported: "Confirmed", partly: "Partly true" };
+
+/** Counterexample Engine card: header + one stat per trial + headline/sensitivity. Never the single-run results. */
+function claimBlocks(exp: Experiment | undefined, detail: ExperimentDetail | undefined): Block[] {
+  const trailing = VERDICT_WORD[str(exp?.verdict)] ?? ACTION_LABEL.test_claim;
+  const blocks: Block[] = [{ type: "header", title: "PhysLab", icon: "chart", trailing }];
+  const trials = Array.isArray(detail?.trials) ? detail!.trials : [];
+  const items = trials
+    .filter((t) => t && (str(t.label) || str(t.outcomeText)))
+    .slice(0, 4)
+    .map((t) => ({ label: str(t.label) || "Trial", value: str(t.outcomeText) || "–" }));
+  if (items.length) blocks.push({ type: "stats", items });
+  const pairs: string[][] = [];
+  const headline = str(exp?.headline);
+  if (headline) pairs.push(["Result", headline]);
+  const sens = sensTexts(detail?.sensitivity)[0];
+  if (sens) pairs.push(["Sensitivity", sens]);
+  if (pairs.length) blocks.push({ type: "keyValue", pairs });
+  return blocks.slice(0, 3);
+}
+
+/** Reverse Physics card: header + changed params and achieved result (+ sensitivity). */
+function goalBlocks(goal: Goal | undefined, detail: GoalDetail | undefined): Block[] {
+  const trailing = goal?.ok === false ? "Closest possible" : goal?.ok ? "Goal reached" : ACTION_LABEL.reverse_goal;
+  const blocks: Block[] = [{ type: "header", title: "PhysLab", icon: "sparkle", trailing }];
+  const pairs: string[][] = [];
+  const changed = Array.isArray(detail?.changed) ? detail!.changed : [];
+  for (const c of changed.slice(0, 3)) {
+    if (!c) continue;
+    const unit = str(c.unit);
+    pairs.push([str(c.label) || "Setting", `${val(c.from)} → ${val(c.to)}${unit ? ` ${unit}` : ""}`]);
+  }
+  const achieved = str(detail?.achievedText) || str(goal?.achieved);
+  if (achieved) pairs.push(["Achieved", achieved]);
+  if (pairs.length) blocks.push({ type: "keyValue", pairs });
+  const sens = sensTexts(detail?.sensitivity)[0];
+  if (sens) blocks.push({ type: "keyValue", pairs: [["Sensitivity", sens]] });
+  return blocks.slice(0, 3);
+}
+
+/** Pick the glance blocks for any outcome. */
+function outcomeBlocks(out: Outcome): Block[] {
+  if (out.action === "test_claim") return claimBlocks(out.experiment, out.experimentDetail);
+  if (out.action === "reverse_goal") return goalBlocks(out.goal, out.goalDetail);
+  // An unsupported request changed nothing, so don't show the old experiment's numbers as if they were the answer.
+  const unsupported = out.action === "unsupported";
+  return resultBlocks(unsupported ? null : out.results, ACTION_LABEL[out.action] ?? out.action, unsupported ? null : out.problem ?? null);
+}
+
+/** The sentence to speak: `say`, else the experiment headline / goal result. */
+function outcomeSay(out: Outcome): string {
+  return (
+    str(out?.say) ||
+    str(out?.experiment?.say) ||
+    str(out?.experiment?.headline) ||
+    str(out?.goalDetail?.achievedText) ||
+    (str(out?.goal?.achieved) ? `${out.goal?.ok === false ? "The closest I could get" : "Done"}: ${str(out.goal?.achieved)}.` : "")
+  );
+}
+
 const ACTION_LABEL: Record<string, string> = {
-  run: "Running", replay: "Replay", slowmo: "Slow-mo", explain: "Why", solve_problem: "Problem", unsupported: "Not supported",
+  run: "Running", replay: "Replay", slowmo: "Slow-mo", explain: "Why", solve_problem: "Problem",
+  test_claim: "Testing claim", reverse_goal: "Finding settings", unsupported: "Not supported",
 };
 
-const ANIMATES = new Set(["run", "replay", "slowmo", "solve_problem"]);
+const ANIMATES = new Set(["run", "replay", "slowmo", "solve_problem", "test_claim", "reverse_goal"]);
 const instruction = (action: string) =>
   ANIMATES.has(action)
     ? "Say the reply to the user word for word. The animation is already playing on their screen."
@@ -149,18 +229,22 @@ const instruction = (action: string) =>
 
 /** Shape the tab's outcome for VoiceOS: the sentence to speak first, then data, then the glance card. */
 function outcomeResult(out: Outcome) {
-  if (typeof out?.say !== "string" || !out.say) throw new Error(`PhysicsVoice at ${BASE} sent an unexpected reply. Is the right app on that port?`);
-  const problem = out.problem ?? null;
-  // An unsupported request changed nothing, so don't show the old experiment's numbers as if they were the answer.
-  const shown = out.action === "unsupported" ? null : out.results;
+  const say = outcomeSay(out);
+  const action = str(out?.action);
+  if (!say && !action) throw new Error(`PhysLab at ${BASE} sent an unexpected reply. Is the right app on that port?`);
+  const isClaim = action === "test_claim";
+  const isGoal = action === "reverse_goal";
   return jsonResult({
-    reply: out.say,
-    instruction: instruction(out.action),
-    action: out.action,
-    answer: problem,
-    results: out.results,
-    previousResults: out.previousResults,
-    ...glanceResult(resultBlocks(shown, ACTION_LABEL[out.action] ?? out.action, out.action === "unsupported" ? null : problem)),
+    reply: say || "Done. Have a look at the screen.",
+    instruction: instruction(action),
+    action,
+    answer: out.problem ?? null,
+    ...(isClaim ? { experiment: out.experiment ?? null, experimentDetail: out.experimentDetail ?? null } : {}),
+    ...(isGoal ? { goal: out.goal ?? null, goalDetail: out.goalDetail ?? null } : {}),
+    // A claim test's single run isn't the answer; the trials are.
+    results: isClaim ? null : out.results ?? null,
+    previousResults: isClaim ? null : out.previousResults ?? null,
+    ...glanceResult(outcomeBlocks({ ...out, action })),
   });
 }
 
@@ -233,7 +317,7 @@ function requireText(value: string, what: string, max: number): string {
   return text;
 }
 
-const server = new McpServer({ name: "physicsvoice", version: "2.0.0" });
+const server = new McpServer({ name: "physicsvoice", version: "2.1.0" });
 
 server.registerTool(
   "physics_command",

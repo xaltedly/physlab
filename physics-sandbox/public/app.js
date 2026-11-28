@@ -1,4 +1,4 @@
-// PhysicsVoice app: one command pipeline for every input (VoiceOS, browser mic, typing, chips, tabs, guided demo,
+// PhysLab app: one command pipeline for every input (VoiceOS, browser mic, typing, chips, tabs, guided demo,
 // pasted/dropped/snapped textbook problems). Claude interprets when the server has a key; the offline brain
 // takes over on any failure. All numbers come from physics.js.
 import { DEFAULT_SCENE, TOPIC_NAMES, cloneScene, sanitizeScene, solve, baseRate, sig } from "./physics.js";
@@ -25,6 +25,7 @@ const ui = {
   problemNote: $("problemNote"), workingBtn: $("workingBtn"), working: $("working"),
   problemPasteBtn: $("problemPasteBtn"), problemSnapBtn: $("problemSnapBtn"),
   problemDialog: $("problemDialog"), problemInput: $("problemInput"),
+  experimentSection: $("experimentSection"), experimentCard: $("experimentCard"), experimentClear: $("experimentClear"),
   reply: $("reply"), replyLabel: $("replyLabel"), panelTitle: $("panelTitle"), statsBody: $("statsBody"),
   prevHead: $("prevHead"), history: $("history"),
   hotkey: $("hotkey"), capCtrl: $("capCtrl"), capAlt: $("capAlt"), voiceosStatus: $("voiceosStatus"),
@@ -95,7 +96,16 @@ async function postJson(url, body, timeoutMs) {
   }
 }
 
-const ACTIONS = new Set(["run", "replay", "slowmo", "explain", "solve_problem", "unsupported"]);
+const ACTIONS = new Set(["run", "replay", "slowmo", "explain", "solve_problem", "test_claim", "reverse_goal", "unsupported"]);
+
+// PhysLab engines (Counterexample Engine, Reverse Physics, side-by-side comparisons). Loaded lazily so the core
+// lab keeps working even if one of them fails to load.
+const lab = { experiments: null, reverse: null, compare: null };
+const labReady = Promise.allSettled(
+  [["experiments", "./experiments.js"], ["reverse", "./reverse.js"], ["compare", "./compare.js"]].map(([key, file]) =>
+    import(file).then((m) => { lab[key] = m; }).catch((err) => console.warn(`${file} unavailable:`, err.message))),
+);
+let commandSeq = 0; // bumps on every command, so a late Claude correction never overrides something newer
 
 // Circuit breaker: after Claude times out or the network fails, skip it for a minute so a flaky venue Wi-Fi
 // doesn't make every command wait for the full timeout before the offline brain answers.
@@ -120,24 +130,36 @@ const TIMEOUTS = {
 };
 const timeoutFor = (kind, source) => TIMEOUTS[kind][source === "voiceos" ? "voiceos" : "other"];
 
-async function interpret(utterance, source) {
-  if (claudeReady()) {
-    try {
-      const out = await postJson("/api/command", {
-        utterance,
-        currentScene: state.scene,
-        lastResults: summarize(state.results),
-        previousResults: summarize(state.prev),
-        problem: state.problem?.text ?? null,
-      }, timeoutFor("command", source));
-      if (!out || !ACTIONS.has(out.action) || !out.scene) throw new Error("bad shape");
-      claudeOk();
-      return { ...out, brain: "Claude" };
-    } catch (err) {
-      claudeFailed(err);
-    }
+/** Ask Claude about an utterance relative to `base` (the state before any instant local action). */
+async function askClaude(utterance, source, base) {
+  if (!claudeReady()) return null;
+  try {
+    const out = await postJson("/api/command", {
+      utterance,
+      currentScene: base.scene,
+      lastResults: summarize(base.results),
+      previousResults: summarize(base.prev),
+      problem: state.problem?.text ?? null,
+    }, timeoutFor("command", source));
+    if (!out || !ACTIONS.has(out.action) || !out.scene) throw new Error("bad shape");
+    claudeOk();
+    return { ...out, brain: "Claude" };
+  } catch (err) {
+    claudeFailed(err);
+    return null;
   }
-  return { ...parseOffline(utterance, state.scene), brain: "Offline" };
+}
+
+function snapshotBase() {
+  return { scene: cloneScene(state.scene), results: state.results, prev: state.prev, byType: { ...state.byType } };
+}
+
+/** Undo an instant local run so a corrected scene gets the right "Before" column and ghost. */
+function restoreBase(base) {
+  state.scene = cloneScene(base.scene);
+  state.results = base.results;
+  state.prev = base.prev;
+  state.byType = { ...base.byType };
 }
 
 // ---------- Command queue: one command at a time, nothing dropped ----------
@@ -161,9 +183,9 @@ function handleCommand(text, source = "typed", jobId = null) {
 
 function failed(err) {
   console.warn(err);
-  setReply("Something went wrong with that one. Try saying it another way.", "PhysicsVoice says");
+  setReply("Something went wrong with that one. Try saying it another way.", "PhysLab says");
   // Spoken by VoiceOS, so a plain sentence; the details stay in the console.
-  return { error: "PhysicsVoice couldn't do that one. Try saying it another way." };
+  return { error: "PhysLab couldn't do that one. Try saying it another way." };
 }
 
 async function runCommand(text, source) {
@@ -175,13 +197,37 @@ async function runCommand(text, source) {
   // A whole word problem said or pasted as a command goes straight to the problem reader, and
   // "simulate the problem on my screen" is recognized locally so it never depends on the network.
   if (looksLikeProblem(text)) return loadProblemNow({ text, source });
-  const local = parseOffline(text, state.scene);
+  await labReady; // the engines load in a few ms; never skip them because a command arrived first
+  const seq = ++commandSeq;
 
+  // Counterexample Engine and Reverse Physics: deterministic, local, instant.
+  const claim = safely(() => lab.experiments?.testClaim(text, state.scene));
+  if (claim) return showExperiment(claim, text, source, "Offline");
+  const goal = safely(() => lab.reverse?.reverseSolve(text, state.scene));
+  if (goal) return showGoal(goal, text, source, "Offline");
+
+  const local = parseOffline(text, state.scene);
+  const base = snapshotBase();
   let out;
-  if (local.action === "solve_problem") out = { ...local, brain: state.claude ? "Claude" : "Offline" };
-  else {
+  if (local.action === "solve_problem") {
+    out = { ...local, brain: "Offline" };
+  } else if (local.action !== "unsupported") {
+    // Real time: act on the local understanding immediately; Claude double-checks run commands in the background.
+    out = { ...local, brain: "Offline" };
+    if (local.action === "run" && claudeReady()) verifyInBackground(text, source, base, local, seq);
+  } else {
+    // The local parser didn't understand: Claude decides (offline fallback if it's unreachable).
     setThinking(true);
-    try { out = await interpret(text, source); } finally { setThinking(false); }
+    try { out = (await askClaude(text, source, base)) ?? { ...local, brain: "Offline" }; } finally { setThinking(false); }
+    if (out.action === "test_claim") {
+      const report = safely(() => claimFromClaude(out.claim, text, base.scene));
+      if (report) return showExperiment(report, text, source, "Claude");
+      out = { ...out, action: "unsupported", say: "" };
+    } else if (out.action === "reverse_goal") {
+      const sol = safely(() => goalFromClaude(out.goal, text, base.scene));
+      if (sol) return showGoal(sol, text, source, "Claude");
+      out = { ...out, action: "unsupported", say: "" };
+    }
   }
 
   let say = out.say || "";
@@ -192,6 +238,17 @@ async function runCommand(text, source) {
     if (state.problem?.text) return loadProblemNow({ text: state.problem.text, source });
     say = "There's no problem loaded yet. Paste one with Ctrl+V, drop a screenshot on the lab, or press Snap from screen.";
     action = "unsupported";
+  }
+
+  // While a comparison is on screen, replay / slow motion / "why?" are about the experiment.
+  const ex = state.experiment;
+  if (ex && (action === "replay" || action === "slowmo" || action === "explain")) {
+    replay();
+    if (action !== "replay") ex.rate = (lab.compare?.comparisonRate(ex.report) ?? 1) * 0.25;
+    if (action === "explain") say = `${ex.report.headline}. ${ex.report.why}`;
+    else if (!say) say = action === "slowmo" ? "Here's the experiment in slow motion." : "Running the experiment again.";
+    finish({ text, source, say, brain: out.brain, action });
+    return outcome(action, say, out.brain);
   }
 
   switch (action) {
@@ -220,8 +277,169 @@ async function runCommand(text, source) {
   return outcome(action, say, out.brain);
 }
 
+function safely(fn) {
+  try { return fn() ?? null; } catch (err) { console.warn("PhysLab engine error:", err); return null; }
+}
+
+function keepOtherLabsFrom(baseScene, scene) {
+  const next = cloneScene(baseScene);
+  next.type = scene.type;
+  next[scene.type] = { ...scene[scene.type] };
+  return next;
+}
+
+/** True if two scenes differ enough that the local understanding was really wrong (not just ×4 vs ×5). */
+function materiallyDifferent(a, b) {
+  if (a.type !== b.type) return true;
+  const pa = a[a.type], pb = b[b.type];
+  return Object.keys(pa).some((k) => {
+    if (typeof pa[k] !== "number") return pa[k] !== pb[k] && k !== "planet";
+    const d = Math.abs(pa[k] - pb[k]);
+    return d > 1e-6 && d / Math.max(Math.abs(pa[k]), Math.abs(pb[k]), 1e-9) > 0.2;
+  });
+}
+
+/** Claude double-checks an instant local run; if it clearly disagrees (and nothing newer happened), correct it. */
+function verifyInBackground(text, source, base, local, seq) {
+  const localScene = keepOtherLabsFrom(base.scene, sanitizeScene(local.scene, base.scene));
+  askClaude(text, source, base).then((out) => {
+    if (!out || out.action !== "run") return;
+    const claudeScene = keepOtherLabsFrom(base.scene, sanitizeScene(out.scene, base.scene));
+    if (!materiallyDifferent(localScene, claudeScene)) return;
+    enqueue(async () => {
+      // Only if nothing newer happened: no later command, no experiment on screen, same scene.
+      if (seq !== commandSeq || state.experiment || !sameParams(state.scene, localScene)) return;
+      restoreBase(base);
+      applyScene(claudeScene);
+      renderTabs();
+      renderChips();
+      const say = `Let me fix that: ${describeScene(claudeScene)} ${resultLine(state.results)}`.trim();
+      setReply(say, source === "voiceos" ? "VoiceOS says" : "PhysLab says");
+      if (source !== "voiceos") speak(say);
+      pushHistory(`${text} (corrected)`, "Claude", source, "run");
+      renderStats();
+      reportState();
+    });
+  });
+}
+
+// ---------- Counterexample Engine + Reverse Physics ----------
+function claimFromClaude(claim, text, scene) {
+  const E = lab.experiments;
+  if (!E || !claim || claim.topic === "none") return null;
+  if (!E.CLAIM_VARIABLES[claim.topic]?.includes(claim.variable)) return null;
+  if (!E.CLAIM_OUTCOMES[claim.topic]?.includes(claim.outcome)) return null;
+  const belief = E.BELIEFS.includes(claim.belief) ? claim.belief : "increase";
+  const change = claim.change === "decrease" ? "decrease" : "increase";
+  return E.runExperiment(E.designExperiment({ topic: claim.topic, variable: claim.variable, outcome: claim.outcome, belief, change, text }, scene));
+}
+
+function goalFromClaude(goal, text, scene) {
+  const R = lab.reverse;
+  if (!R || !goal || goal.topic === "none" || !R.GOAL_OUTCOMES[goal.topic]?.includes(goal.outcome)) return null;
+  if (!R.COMPARATORS.includes(goal.comparator)) return null;
+  const target = goal.comparator === "max" || goal.comparator === "min" ? null : Number(goal.target);
+  if (target !== null && !Number.isFinite(target)) return null;
+  const adjust = (goal.adjust ?? []).filter((p) => R.ADJUSTABLE[goal.topic]?.includes(p));
+  return R.solveGoal({ topic: goal.topic, outcome: goal.outcome, comparator: goal.comparator, target, adjust, text }, scene);
+}
+
+/** Run a Counterexample Engine report: side-by-side trials on the stage + the experiment card. */
+function showExperiment(report, text, source, brain) {
+  const C = lab.compare;
+  state.experiment = C
+    ? { report, t: 0, playing: true, duration: C.comparisonDuration(report), rate: C.comparisonRate(report) * (state.slow ? 0.25 : 1) }
+    : null;
+  // A problem still in flight gets its answer now (the comparison takes over the stage).
+  revealPendingProblem();
+  // The single-run clock stops; the comparison has its own.
+  state.playing = false;
+  renderSpeedBadge();
+  if (!C) { applyScene(keepOtherLabs(sanitizeScene(report.trials[report.trials.length - 1].scene, state.scene))); renderStats(); }
+  else if (state.scene.type !== report.topic) {
+    // Show the experiment's lab as the current tab without starting a separate run.
+    const s = cloneScene(state.scene);
+    s.type = report.topic;
+    state.scene = s;
+    state.results = state.byType[report.topic]?.results ?? solve(s);
+    state.prev = state.byType[report.topic]?.prev ?? null;
+    state.byType[report.topic] ??= { scene: cloneScene(s), results: state.results, prev: null };
+    sandbox?.setActive(false);
+    renderTabs();
+    renderChips();
+    renderStats();
+  }
+  renderExperimentCard(report);
+  state.dirty = true;
+  const say = report.say || report.headline;
+  setReply(say, source === "voiceos" ? "VoiceOS says" : "PhysLab says");
+  if (source !== "voiceos") speak(say);
+  pushHistory(text, brain, source, "test_claim");
+  updateBrainPill();
+  reportState();
+  if (state.tour >= 0) advanceTour();
+  return {
+    ...outcome("test_claim", say, brain),
+    results: null, // the single-run numbers would be misleading here
+    experiment: { headline: report.headline, verdict: report.verdict, say },
+    experimentDetail: {
+      topic: report.topic, variableLabel: report.variableLabel, variableUnit: report.variableUnit,
+      outcomeLabel: report.outcomeLabel, outcomeUnit: report.outcomeUnit,
+      trials: (report.results ?? []).map((r) => ({ id: r.id, label: r.label, outcomeText: r.outcomeText })),
+      sensitivity: report.sensitivity?.text ?? "",
+    },
+  };
+}
+
+/** Apply a Reverse Physics solution: new parameters, ghost of the old run, goal card. */
+function showGoal(sol, text, source, brain) {
+  if (!sol?.scene) return failed(new Error("goal solution without a scene"));
+  applyScene(keepOtherLabs(sanitizeScene(sol.scene, state.scene)));
+  sol = { changed: [], sensitivity: [], ...sol };
+  renderGoalCard(sol);
+  const say = sol.say || (sol.ok ? `Done: ${sol.achievedText}.` : sol.reason || "That's the closest I can get.");
+  setReply(say, source === "voiceos" ? "VoiceOS says" : "PhysLab says");
+  if (source !== "voiceos") speak(say);
+  pushHistory(text, brain, source, "reverse_goal");
+  updateBrainPill();
+  renderStats();
+  reportState();
+  if (state.tour >= 0) advanceTour();
+  return {
+    ...outcome("reverse_goal", say, brain),
+    goal: { ok: sol.ok, achieved: sol.achievedText },
+    goalDetail: {
+      changed: sol.changed.map((c) => ({ label: c.label, unit: c.unit, from: sig(c.from), to: sig(c.to) })),
+      achievedText: sol.achievedText,
+      sensitivity: sol.sensitivity.slice(0, 2).map((s) => s.text),
+    },
+  };
+}
+
+function renderExperimentCard(report) {
+  ui.experimentSection.hidden = false;
+  if (lab.compare?.renderExperimentCard) { lab.compare.renderExperimentCard(ui.experimentCard, report); return; }
+  ui.experimentCard.replaceChildren(
+    Object.assign(document.createElement("p"), { className: "exp-headline", textContent: report.headline }),
+    ...report.results.map((r) => Object.assign(document.createElement("p"), { textContent: `${r.label}: ${r.outcomeText}` })),
+    Object.assign(document.createElement("p"), { textContent: report.why }),
+  );
+}
+
+function renderGoalCard(sol) {
+  ui.experimentSection.hidden = false;
+  if (lab.compare?.renderGoalCard) { lab.compare.renderGoalCard(ui.experimentCard, sol); return; }
+  const line = (t, cls = "") => Object.assign(document.createElement("p"), { className: cls, textContent: t });
+  ui.experimentCard.replaceChildren(
+    line(sol.ok ? `Goal reached: ${sol.achievedText}` : "Closest possible", "exp-headline"),
+    ...sol.changed.map((c) => line(`${c.label}: ${sig(c.from)} → ${sig(c.to)} ${c.unit}`)),
+    ...(sol.reason ? [line(sol.reason)] : []),
+    ...sol.sensitivity.slice(0, 2).map((s) => line(s.text)),
+  );
+}
+
 function finish({ text, source, say, brain, action }) {
-  setReply(say, source === "voiceos" ? "VoiceOS says" : "PhysicsVoice says");
+  setReply(say, source === "voiceos" ? "VoiceOS says" : "PhysLab says");
   if (source !== "voiceos" && source !== "tab") speak(say);
   if (source !== "tab") pushHistory(text, brain, source, action);
   updateBrainPill();
@@ -250,7 +468,7 @@ function resultLine(r) {
     case "collision":
       if (!r.collides) return "They never meet.";
       if (r.e === 0) return `Afterwards they move together at ${m(r.v1f)} per second.`;
-      return `Afterwards the red cart ${motion(r.v1f)} and the blue cart ${motion(r.v2f)}.`;
+      return `After the hit, red ${motion(r.v1f)} and blue ${motion(r.v2f)}.`;
     case "pendulum":
       return `One full swing takes ${sig(r.period)} seconds.`;
     default:
@@ -282,15 +500,13 @@ function keepOtherLabs(scene) {
 }
 
 function applyScene(scene, { replayIfSame = true } = {}) {
+  state.experiment = null; // any new run leaves the side-by-side comparison (the card stays in the notebook)
   const type = scene.type;
   const leaving = state.scene.type;
   // Leaving a problem run before it lands: show its answer now instead of never.
   const p = state.problem;
   if (p?.answer && !p.revealed && p.results === state.results && !sameParams(scene[type], state.scene[state.scene.type])) {
-    p.revealed = true;
-    p.resultsSnapshot = p.results;
-    state.pendingSpeech = null;
-    renderProblem();
+    revealPendingProblem();
   }
   const stored = state.byType[type];
   if (stored && sameParams(stored.scene[type], scene[type]) && type !== "sandbox") {
@@ -322,6 +538,13 @@ function play(slow = state.slow) {
 }
 
 function replay() {
+  const ex = state.experiment;
+  if (ex && lab.compare) {
+    ex.t = 0;
+    ex.playing = true;
+    ex.rate = lab.compare.comparisonRate(ex.report) * (state.slow ? 0.25 : 1);
+    return;
+  }
   if (state.scene.type === "sandbox") { sandbox?.rebuild(state.scene.sandbox); return; }
   play(state.slow);
 }
@@ -335,11 +558,25 @@ function renderSpeedBadge() {
 }
 
 let lastTs = performance.now();
+const drawErrors = new Set();
 function frame(ts) {
   const dt = Math.min(0.05, Math.max(0, (ts - lastTs) / 1000));
   lastTs = ts;
   try {
-    if (state.scene.type === "sandbox") {
+    const ex = state.experiment;
+    if (ex && lab.compare && S.W > 0 && S.H > 0) {
+      // Counterexample Engine: all trials side by side on one shared clock.
+      if (ex.playing) {
+        ex.t = Math.min(ex.duration, ex.t + dt * ex.rate);
+        if (ex.t >= ex.duration) { ex.playing = false; ex.finishedAt = ts; }
+      }
+      // Redraw while playing, then ~1 s more for the verdict stamp to settle, or when something changed.
+      if (ex.playing || ts - (ex.finishedAt ?? ts) < 1200 || state.dirty) {
+        S.clear();
+        lab.compare.drawComparison(S, ex.report, ex.t);
+        state.dirty = false;
+      }
+    } else if (state.scene.type === "sandbox") {
       S.clear();
       if (sandbox) sandbox.frame(dt);
       else S.hand("Loading the sandbox…", S.W / 2, S.H / 2, { size: 28, align: "center", color: COLORS.pencil });
@@ -368,7 +605,8 @@ function frame(ts) {
       }
     }
   } catch (err) {
-    console.warn("draw failed:", err);
+    // Log each distinct drawing error once instead of 60 times a second.
+    if (!drawErrors.has(err?.message)) { drawErrors.add(err?.message); console.warn("draw failed:", err); }
   }
   requestAnimationFrame(frame);
 }
@@ -399,7 +637,12 @@ async function loadProblemNow({ text = "", image = null, mediaType = "image/jpeg
     if (image && !state.claude) {
       return problemError("Reading screenshots needs the Claude brain (an API key on the server). Paste the problem text instead with Ctrl+V.", source);
     }
-    if (image ? state.claude : claudeReady()) {
+    // Real time: typed or spoken problem text is read locally first (instant); Claude handles what it can't.
+    if (!image) {
+      const local = parseProblem(text);
+      if (!local.error) out = local;
+    }
+    if (!out && (image ? state.claude : claudeReady())) {
       try {
         out = await postJson("/api/problem", image ? { image, mediaType } : { text }, timeoutFor(image ? "problemImage" : "problemText", source));
         if (!out?.scene || typeof out.problemText !== "string") throw new Error("bad shape");
@@ -431,7 +674,7 @@ async function loadProblemNow({ text = "", image = null, mediaType = "image/jpeg
 /** Simulate the pinned problem (again) and answer it. */
 function runPinnedProblem(source, spokenText = null, brain = state.problem?.brain ?? "Offline") {
   const p = state.problem;
-  applyScene(p.scene);
+  applyScene(keepOtherLabs(p.scene)); // only the problem's lab changes; other labs keep their settings
   if (p.fresh) {
     // A newly loaded problem starts clean: no ghost or "Before" column from an unrelated earlier run.
     p.fresh = false;
@@ -450,7 +693,7 @@ function runPinnedProblem(source, spokenText = null, brain = state.problem?.brai
   p.revealed = false;
   renderProblem();
   const say = a ? `${a.spoken}${a.note && !a.spoken.includes(a.note) ? ` ${a.note}` : ""}` : describeScene(p.scene);
-  setReply(say, source === "voiceos" ? "VoiceOS says" : "PhysicsVoice says");
+  setReply(say, source === "voiceos" ? "VoiceOS says" : "PhysLab says");
   // The browser voice reads the answer when the simulation lands (VoiceOS speaks the reply itself).
   state.pendingSpeech = source !== "voiceos" ? say : null;
   pushHistory(spokenText ?? `Problem: ${p.text.slice(0, 60)}${p.text.length > 60 ? "…" : ""}`, brain, source, "solve_problem");
@@ -458,7 +701,36 @@ function runPinnedProblem(source, spokenText = null, brain = state.problem?.brai
   renderStats();
   reportState();
   if (state.tour >= 0) advanceTour();
-  return outcome("solve_problem", say, brain);
+  const result = outcome("solve_problem", say, brain);
+  // VoiceOS speaks as soon as we answer, so hold the answer until the simulation lands (max 8 s).
+  return source === "voiceos" ? untilRevealed(p, 8000).then(() => result) : result;
+}
+
+/** Resolves when the problem's answer is revealed (or at once if the tab is hidden, or after maxMs). */
+function untilRevealed(p, maxMs) {
+  if (p.revealed || document.visibilityState !== "visible") return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => { clearTimeout(timer); resolve(); };
+    const timer = setTimeout(done, maxMs);
+    (p.onReveal ??= []).push(done);
+  });
+}
+
+function markRevealed(p) {
+  p.revealed = true;
+  p.resultsSnapshot = p.results ?? state.results;
+  renderProblem();
+  for (const fn of p.onReveal ?? []) fn();
+  p.onReveal = [];
+}
+
+/** Reveal (silently) a problem whose simulation is being replaced before it landed. */
+function revealPendingProblem() {
+  const p = state.problem;
+  if (p?.answer && !p.revealed) {
+    state.pendingSpeech = null;
+    markRevealed(p);
+  }
 }
 
 function problemError(message, source, text = "") {
@@ -469,7 +741,7 @@ function problemError(message, source, text = "") {
     state.problem = text ? { text, asked: null, type: null, scene: null, error: message } : null;
     renderProblem(message);
   }
-  setReply(message, source === "voiceos" ? "VoiceOS says" : "PhysicsVoice says");
+  setReply(message, source === "voiceos" ? "VoiceOS says" : "PhysLab says");
   if (source !== "voiceos") speak(message);
   return { action: "unsupported", say: message, brain: state.claude ? "Claude" : "Offline", ...snapshot() };
 }
@@ -531,9 +803,7 @@ function maybeReveal() {
   const r = state.results;
   const at = Number.isFinite(r.eventTime) ? Math.min(r.eventTime, r.duration) : r.duration;
   if (state.t + 1e-9 >= at || (!state.playing && state.t > 0)) {
-    p.revealed = true;
-    p.resultsSnapshot = r;
-    renderProblem();
+    markRevealed(p);
     if (state.pendingSpeech) { speak(state.pendingSpeech); state.pendingSpeech = null; }
   }
 }
@@ -682,7 +952,7 @@ function showStatusCaption(title, sub, cls, ms = 16000) {
   captionTimer = setTimeout(() => ui.caption.classList.add("fade"), ms);
 }
 
-function setReply(text, label = "PhysicsVoice says") {
+function setReply(text, label = "PhysLab says") {
   ui.reply.textContent = text;
   ui.replyLabel.textContent = label;
 }
@@ -694,7 +964,9 @@ function setThinking(on, text = "Thinking…") {
 
 function pushHistory(text, brain, source, action) {
   const src = { voiceos: "VoiceOS", voice: "mic", typed: "typed", tab: "tab" }[source] ?? source;
-  state.history.unshift({ text, tag: `${src} · ${brain === "Claude" ? "Claude" : "offline"}${action === "unsupported" ? " · not understood" : ""}` });
+  const how = brain === "Claude" ? "Claude" : state.claude ? "instant" : "offline";
+  const kind = { test_claim: " · experiment", reverse_goal: " · reverse physics", unsupported: " · not understood" }[action] ?? "";
+  state.history.unshift({ text, tag: `${src} · ${how}${kind}` });
   state.history = state.history.slice(0, 7);
   ui.history.replaceChildren(...state.history.map((h) => {
     const li = document.createElement("li");
@@ -770,11 +1042,12 @@ for (const t of tabs) {
   }).catch((err) => failed(err)));
 }
 
+// Per lab: run it, a what-if, a misconception for the Counterexample Engine, a goal for Reverse Physics.
 const CHIPS = {
-  projectile: ["Launch a ball at 20 m/s at 45 degrees", "Now do it on the Moon", "Throw it off a 30 meter cliff", "How far did it go?"],
-  incline: ["Put a 5 kg block on a 30 degree ramp with friction 0.2", "What if the ramp is frictionless?", "Make it steeper", "Why is it faster?"],
-  collision: ["A 2 kg cart at 3 m/s hits a 1 kg cart at rest", "Make the blue cart way heavier", "Why did the red cart bounce back?", "What if they stick together?"],
-  pendulum: ["Swing a 2 meter pendulum from 20 degrees", "Now on the Moon", "Make it twice as long", "What's the period?"],
+  projectile: ["Launch a ball at 20 m/s at 45 degrees", "Now do it on the Moon", "I think a heavier ball would go farther", "Make it land 50 meters away", "How far did it go?"],
+  incline: ["Put a 5 kg block on a 30 degree ramp with friction 0.2", "What if the ramp is frictionless?", "A heavier block slides down faster, right?", "Make it reach the bottom at 5 m/s"],
+  collision: ["A 2 kg cart at 3 m/s hits a 1 kg cart at rest", "Make the blue cart way heavier", "If they stick together, momentum is lost", "Make the red cart stop dead"],
+  pendulum: ["Swing a 2 meter pendulum from 20 degrees", "Now on the Moon", "On the Moon it would swing faster, right?", "Make the period exactly 2 seconds"],
   sandbox: ["Drop 10 balls", "Add 5 boxes", "Make everything super bouncy", "Moon gravity", "Clear everything"],
 };
 function renderChips() {
@@ -796,22 +1069,30 @@ function renderChips() {
 // ---------- Guided demo ----------
 const TOUR = [
   { say: "Simulate the problem on my screen", hint: "Textbook problem 3.4 is pinned on the right. The answer gets highlighted when the ball lands.", enter: () => pinSample("3.4") },
+  { say: "I think a heavier ball would go farther", hint: "Counterexample Engine: it designs a controlled experiment, three masses side by side." },
+  { say: "Make it land 50 meters away", hint: "Reverse Physics: the optimizer finds the launch speed, with sensitivity." },
   { say: "Now do it on the Moon", hint: "The Earth throw stays as a dashed line for comparison." },
-  { say: "How far did it go?", hint: "Answers use the simulation's own numbers." },
-  { say: "Put a 5 kilogram block on a 30 degree ramp with friction 0.2", hint: "Free-body arrows and energy bars update live." },
-  { say: "What if the ramp is frictionless?", hint: "A what-if: friction goes to zero, the heat bar stays empty." },
-  { say: "Why is it faster?", hint: "Compares this run with the one before." },
+  { say: "Put a 5 kilogram block on a 30 degree ramp with friction 0.2", hint: "Live free-body diagram and energy bars." },
+  { say: "A heavier block slides down faster, right?", hint: "Another assumption, tested automatically: mass cancels out." },
   { say: "A 2 kilogram cart at 3 meters per second hits a 1 kilogram cart at rest", hint: "Watch total momentum stay at 6 before and after." },
-  { say: "Make the blue cart way heavier", hint: "Now the red cart should bounce backward." },
+  { say: "Make the blue cart way heavier", hint: "Now the red cart bounces backward." },
   { say: "Why did the red cart bounce back?", hint: "Explained with real numbers, replayed in slow motion." },
-  { say: "Swing a 2 meter pendulum from 20 degrees", hint: "Bonus: simple harmonic motion with the exact period." },
-  { say: "Now on the Moon", hint: "Weaker gravity, longer period: about 2.5 times as long." },
+  { say: "Make the red cart stop dead", hint: "Reverse Physics picks the blue cart's mass." },
+  { say: "Swing a 2 meter pendulum from 20 degrees", hint: "Simple harmonic motion with the exact period." },
+  { say: "On the Moon it would swing faster, right?", hint: "Disproved: weaker gravity means a longer period." },
 ];
 
+/** Pin a sample problem, already solved offline, so "simulate the problem" runs instantly. */
 function pinSample(id) {
   const sample = SAMPLE_PROBLEMS.find((p) => p.id === id);
   if (!sample || state.problem?.text === sample.text) return;
-  state.problem = { text: sample.text, asked: null, type: null, scene: null, pinnedOnly: true };
+  const out = parseProblem(sample.text);
+  if (out.error) {
+    state.problem = { text: sample.text, asked: null, type: null, scene: null, pinnedOnly: true };
+  } else {
+    const scene = keepOtherLabs(sanitizeScene(out.scene, state.scene));
+    state.problem = { text: sample.text, asked: validAsked(scene.type, out.asked), type: scene.type, scene, brain: "Offline", fresh: true };
+  }
   renderProblem();
 }
 
@@ -969,7 +1250,7 @@ function renderHotkey() {
     ui.hotkey.classList.remove("listening");
     showStatusCaption("VoiceOS is thinking…", "Your experiment will appear here", "listening");
     thinkingTimer = setTimeout(() => {
-      showStatusCaption("VoiceOS didn't send that to PhysicsVoice", "Try starting with “In PhysicsVoice, …”", "typed");
+      showStatusCaption("VoiceOS didn't send that to PhysLab", "Try starting with “In PhysLab, …”", "typed");
     }, 15000);
   }
 }
@@ -994,6 +1275,14 @@ window.addEventListener("keyup", (e) => {
 window.addEventListener("blur", () => { held.ctrl = held.alt = false; renderHotkey(); });
 
 // ---------- Controls ----------
+ui.experimentClear?.addEventListener("click", () => {
+  state.experiment = null;
+  state.dirty = true;
+  ui.experimentSection.hidden = true;
+  ui.experimentCard.replaceChildren();
+  reportState();
+});
+
 function toggleSlow() {
   state.slow = !state.slow;
   ui.slowBtn.setAttribute("aria-pressed", String(state.slow));
@@ -1035,6 +1324,7 @@ function snapshot() {
     results: summarize(state.results),
     previousResults: summarize(state.prev?.type === state.results.type ? state.prev : null),
     problem: p && a ? { text: p.text, asked: p.asked, label: a.label, answer: a.text, answerSpoken: a.spoken } : null,
+    experiment: state.experiment ? { headline: state.experiment.report.headline, verdict: state.experiment.report.verdict, say: state.experiment.report.say } : null,
   };
 }
 
@@ -1085,7 +1375,7 @@ function connectVoiceOS() {
         ? await loadProblem({ text: msg.problem, source: "voiceos" }, msg.id)
         : await handleCommand(msg.command, "voiceos", msg.id);
     } catch (err) {
-      result = { error: `PhysicsVoice failed: ${err.message}` };
+      result = { error: `PhysLab failed: ${err.message}` };
     }
     cancelledJobs.delete(msg.id);
     if (result === SKIPPED) return; // the server already answered VoiceOS

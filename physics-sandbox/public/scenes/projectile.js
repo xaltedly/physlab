@@ -1,6 +1,6 @@
 import { projectilePosition, sig } from "../physics.js";
 import { COLORS, niceStep } from "../sketch.js";
-import { hud, isNarrow, label, labelWidth } from "./hud.js";
+import { VEC, hud, isNarrow, isTiny, label, labelWidth, mathLabel, vecGrow, vecSize, vector } from "./hud.js";
 
 function pathPoints(sol, tEnd, n = 120) {
   const pts = [];
@@ -115,7 +115,76 @@ export function drawProjectile(S, sol, t, { prev }) {
     label(S, rangeText, rangeMid, y + 24, { size: 24, color: COLORS.red, align: "center", weight: 700 });
   }
 
-  // ball
+  // ball, with its live diagram underneath (the ball sits on the arrows' tails)
   const [bx, by] = P([cx, cy]);
+  const launching = t < 0.18 * sol.flightTime + 0.05 && sol.speed > 0;
+  const labels = !landed && t > 0 ? liveDiagram(S, sol, t, bx, by, { launching, floor: oy - 4, ceil: padT - 10 }) : null;
   S.circle(bx, by - 1, 20, { seed: 13, fill: COLORS.red, fillStyle: "solid", stroke: COLORS.ink, strokeWidth: 1.4 });
+  labels?.();
+}
+
+// Mass assumed for the weight arrow when the run has none (mass never changes the path).
+const BALL_KG = 1;
+
+/**
+ * Live free-body + velocity diagram on the flying ball: weight mg straight down (ink), and the velocity v
+ * (solid leaf) as the diagonal of its components v_x (constant, dashed) and v_y (shrinks to 0 at the peak,
+ * then flips). Draws the arrows now and returns a function that draws the labels (after the ball).
+ */
+function liveDiagram(S, sol, t, bx, by, { launching, floor, ceil }) {
+  const tiny = isTiny(S), narrow = isNarrow(S);
+  const size = vecSize(S);
+  const tt = Math.min(Math.max(t, 0), sol.flightTime);
+  const vx = sol.vx, vy = sol.vy - sol.g * tt;
+  const v = Math.hypot(vx, vy);
+  const kg = Number.isFinite(sol.mass) && sol.mass > 0 ? sol.mass : BALL_KG;
+  const mg = kg * sol.g;
+
+  // scales: the fastest the ball ever goes is the longest velocity arrow; Earth's 9.81 N is ~55 px of weight
+  const vMaxPx = tiny ? 52 : narrow ? 66 : 105 * vecGrow(S);
+  const kv = vMaxPx / Math.max(sol.speed, sol.impactSpeed, 1e-6);
+  const gPx = (tiny ? 34 : narrow ? 42 : 55 * vecGrow(S)) * Math.min(2.2, Math.max(0.45, mg / 9.81));
+  let VX = vx * kv, VY = -vy * kv; // screen y grows downward
+  // Near the ground (or the top) the whole diagram shrinks together so it never runs into the buttons or the readouts.
+  const down = Math.max(gPx + 4, VY > 0 ? VY + size + 4 : 0);
+  const up = VY < 0 ? -VY + size + 6 : 0;
+  const right = VX + (narrow ? 70 : 110);
+  const f = Math.min(1, Math.max(0, (floor - by) / down), up ? Math.max(0, (by - ceil) / up) : 1, Math.max(0.4, (S.W - 8 - bx) / right));
+  if (f < 0.3) return null;
+  const alpha = Math.min(1, (f - 0.3) / 0.25);
+  VX *= f; VY *= f;
+  const G = gPx * f;
+  const w = tiny ? 2 : 2.4;
+
+  // weight
+  vector(S, bx, by, bx, by + G, { color: VEC.weight, width: w + 0.2, alpha });
+  // velocity (skipped while the launch arrow says the same thing)
+  const showV = !launching && v > 1e-6;
+  const ox = Math.abs(VX) < 8 ? bx + 14 : bx; // straight-up throw: keep v off the weight arrow
+  const hasX = showV && Math.abs(VX) >= 8;
+  const hasY = showV && Math.abs(VY) >= 8;
+  if (showV) {
+    // head to tail: v_x from the ball, v_y from the end of v_x, v closes the triangle (v = v_x + v_y)
+    if (hasX && hasY) vector(S, ox, by, ox + VX, by, { color: VEC.velocity, width: 2, dash: [6, 5], alpha, head: 9 });
+    if (hasX && hasY) vector(S, ox + VX, by, ox + VX, by + VY, { color: VEC.velocity, width: 2, dash: [6, 5], alpha, head: 9 });
+    vector(S, ox, by, ox + VX, by + VY, { color: VEC.velocity, width: 2.8, alpha });
+  }
+
+  return () => {
+    const L = (str, x, y, o) => mathLabel(S, str, x, y, { size, alpha, ...o });
+    // weight: left of its tip, so it never meets v_x (which points right)
+    L(tiny ? "mg" : `mg = ${sig(mg)} N`, bx - 8, by + G - 2, { color: VEC.weight, align: "right" });
+    if (!narrow && G > size * 2.2) L(`(${sig(kg)} kg ball)`, bx - 8, by + G - 4 - size, { color: COLORS.pencil, align: "right", size: Math.max(14, size - 4), weight: 600 });
+    if (!showV) return;
+    const rising = VY < 0;
+    // v: past its tip, on the side away from the components
+    const tip = [ox + VX, by + VY];
+    const vText = !tiny && hasX && !hasY ? `v = ${sig(v)} m/s  (v_y ≈ 0)` : `v = ${sig(v)} m/s`;
+    if (hasX || hasY) L(vText, tip[0] + 9, tip[1] + (rising ? -6 : size * 0.9), { color: VEC.velocity });
+    if (tiny) return;
+    // v_x: along its arrow, on the side v isn't (below while rising, above while falling)
+    if (hasX) L(`v_x = ${sig(vx)}`, ox + 14, rising ? by + size + 2 : by - 8, { color: VEC.velocity, size: size - 2 });
+    // v_y: right of its arrow, half-way along (only when it's long enough to keep clear of v's label)
+    if (hasY && Math.abs(VY) > size * 1.7) L(`v_y = ${sig(vy)}`, ox + VX + 8, by + VY / 2 + size * 0.35, { color: VEC.velocity, size: size - 2 });
+  };
 }

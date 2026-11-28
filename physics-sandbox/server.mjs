@@ -1,4 +1,4 @@
-// PhysicsVoice server: static app + vendored libraries, Claude scene interpreter, textbook-problem reader,
+// PhysLab server: static app + vendored libraries, Claude scene interpreter, textbook-problem reader,
 // and the VoiceOS bridge (MCP integration -> this server -> SSE -> the focused browser tab -> back).
 // Run:  npm start   (set ANTHROPIC_API_KEY to use Claude; without it the browser's offline brain runs everything)
 import http from "node:http";
@@ -32,10 +32,28 @@ const SCENE_SCHEMA = obj({
   pendulum: obj({ length: num, amplitude: num, mass: num, gravity: num, planet: { type: "string" } }),
   sandbox: obj({ balls: { type: "integer" }, boxes: { type: "integer" }, ramp: { type: "boolean" }, bounciness: num, gravity: num, planet: { type: "string" } }),
 });
+const strEnum = (values) => ({ type: "string", enum: values });
+const TOPIC_ENUM = ["projectile", "incline", "collision", "pendulum", "none"];
+const CLAIM_SCHEMA = obj({
+  topic: strEnum(TOPIC_ENUM),
+  variable: strEnum(["speed", "angle", "height", "gravity", "mass", "friction", "length", "v0", "m1", "m2", "v1", "v2", "restitution", "amplitude", "none"]),
+  outcome: strEnum(["range", "flightTime", "maxHeight", "impactSpeed", "acceleration", "finalSpeed", "time", "heat", "v1f", "v2f", "keLost", "pf", "period", "maxSpeed", "none"]),
+  belief: strEnum(["increase", "decrease", "no_change", "none"]),
+  change: strEnum(["increase", "decrease", "none"]),
+});
+const GOAL_SCHEMA = obj({
+  topic: strEnum(TOPIC_ENUM),
+  outcome: strEnum(["range", "flightTime", "maxHeight", "impactSpeed", "acceleration", "finalSpeed", "time", "heat", "v1f", "v2f", "keLost", "keLostPct", "period", "frequency", "maxSpeed", "none"]),
+  comparator: strEnum(["eq", "ge", "le", "max", "min", "none"]),
+  target: num,
+  adjust: { type: "array", items: strEnum(["speed", "angle", "height", "gravity", "friction", "length", "v0", "m1", "m2", "v1", "v2", "restitution", "amplitude"]) },
+});
 const COMMAND_SCHEMA = obj({
-  action: { type: "string", enum: ["run", "replay", "slowmo", "explain", "solve_problem", "unsupported"] },
+  action: { type: "string", enum: ["run", "replay", "slowmo", "explain", "solve_problem", "test_claim", "reverse_goal", "unsupported"] },
   scene: SCENE_SCHEMA,
   say: { type: "string" },
+  claim: CLAIM_SCHEMA,
+  goal: GOAL_SCHEMA,
 });
 const PROBLEM_SCHEMA = obj({
   supported: { type: "boolean" },
@@ -67,7 +85,7 @@ ${rangeText}
 Classroom defaults:
 ${defaultsText}`;
 
-const COMMAND_SYSTEM = `You are the voice brain of PhysicsVoice, a physics lab shown on a classroom projector. Convert the user's spoken command into the NEXT full scene plus a short spoken reply. You never compute physics results yourself; you only quote numbers given to you in lastResults.
+const COMMAND_SYSTEM = `You are the voice brain of PhysLab, a physics lab shown on a classroom projector. Convert the user's spoken command into the NEXT full scene plus a short spoken reply. You never compute physics results yourself; you only quote numbers given to you in lastResults.
 
 ${CONVENTIONS}
 
@@ -75,10 +93,13 @@ Rules:
 - Always return the COMPLETE scene for every lab. Start from currentScene and change only what the user asked ("twice as heavy" -> double that mass; "way heavier" -> about 5x; "faster" -> about 1.5x; "steeper" -> +10 degrees; "frictionless" -> friction 0; "on the Moon" -> Moon gravity). Keep the other labs' values unchanged.
 - If the user names a different lab or describes a brand-new experiment, set scene.type accordingly and fill unspecified values of that lab with the classroom defaults (Earth gravity).
 - In the sandbox, "drop 5 balls" ADDS 5 to the current count; "clear" sets balls and boxes to 0.
-- action: "run" for any new or changed scene or lab switch; "replay" to replay unchanged; "slowmo" to replay unchanged in slow motion; "explain" for why/how/what-is questions about the current run (scene unchanged); "solve_problem" when the user asks to simulate or solve "the problem", "this question", "my homework", "the one on my screen" (scene unchanged; the app holds the problem text); "unsupported" for anything outside these labs (scene unchanged).
-- say: it is read aloud, so at most 2 short natural sentences and under 35 words; no markdown, no symbols that read badly aloud (write "meters per second", not "m/s"; "degrees", not "°"). For "run", briefly say what will happen without predicting numbers. For "explain", answer with the 2 or 3 most relevant concrete numbers from lastResults, rounded to 2 or 3 significant figures (and compare with previousResults if the question is about a change); never invent a number that isn't there. For "unsupported", say what the lab can do and suggest one example. Leave say empty for "solve_problem".`;
+- action: "run" for any new or changed scene or lab switch; "replay" to replay unchanged; "slowmo" to replay unchanged in slow motion; "explain" for why/how/what-is questions about the current run (scene unchanged); "solve_problem" when the user asks to simulate or solve "the problem", "this question", "my homework", "the one on my screen" (scene unchanged; the app holds the problem text); "test_claim" and "reverse_goal" as described below; "unsupported" for anything outside these labs (scene unchanged).
+- test_claim: the user states or implies a PREDICTION or assumption about cause and effect: "I think heavier balls go farther", "heavier things fall faster", "a longer pendulum always swings faster, right?", "what if it's heavier, will it go farther?", "doesn't friction slow it down?". Set claim.topic to the lab it is about (the current lab unless they name another), claim.variable to the parameter they change, claim.change to which way they change it, claim.outcome to the result they predict about, and claim.belief to what they expect that result to do (increase, decrease, or no_change for "it won't matter" or "the same"). Map words to outcomes: "go farther", "land farther" -> range; "stay in the air longer", "fall slower" -> flightTime; "go higher" -> maxHeight; "hit harder", "land faster" -> impactSpeed; on the ramp "slide faster", "speed up more" -> acceleration, "faster at the bottom" -> finalSpeed, "take longer" -> time, "more heat" -> heat; in collisions "bounce back faster" -> v1f, "push the blue cart faster" -> v2f, "lose more energy" -> keLost, "more momentum after" -> pf; on the pendulum "swing faster", "take longer per swing" -> period (swing faster means period decreases), "move faster at the bottom" -> maxSpeed. Valid variables: projectile speed, angle, height, gravity, mass; incline mass, angle, friction, length, v0, gravity; collision m1, m2, v1, v2, restitution; pendulum length, amplitude, mass, gravity. Valid claim outcomes: projectile range, flightTime, maxHeight, impactSpeed; incline acceleration, finalSpeed, time, heat; collision v1f, v2f, keLost, pf; pendulum period, maxSpeed. A "heavier ball" means projectile mass; a heavier or faster cart with no color named means the red cart (m1 or v1). Leave scene unchanged and say empty: the app runs the controlled experiment and speaks the verdict. A plain what-if WITHOUT a prediction ("make it heavier", "what if the ramp is steeper") is "run", not test_claim.
+- reverse_goal: the user describes a DESIRED OUTCOME and wants the lab to find the settings: "make it land 50 meters away", "what angle hits 30 meters", "what speed do I need to reach 20 meters high", "give me a period of exactly 2 seconds", "make the block take 3 seconds to reach the bottom", "stop the red cart dead" (collision v1f eq 0), "make it go as far as possible" (comparator max), "twice as far" (target = 2 x the lastResults value). Set goal.topic, goal.outcome, goal.comparator (eq for exactly or a plain target; ge for "at least", "more than", "over"; le for "at most", "under", "less than"; max or min for "as far, high, fast, long as possible" or "as little as possible", with target 0), goal.target in SI units (convert km/h, cm, feet; compute relative targets like "twice as far", "10 meters farther", "half the period" from lastResults), and goal.adjust with the parameters they allow to change ("what angle" -> ["angle"], "what speed" -> ["speed"], "by changing the mass of blue" -> ["m2"]); leave adjust empty if they don't say. Valid goal outcomes: projectile range, flightTime, maxHeight, impactSpeed; incline acceleration, finalSpeed, time, heat; collision v1f, v2f, keLost, keLostPct (percent of energy lost, 0 to 100), pf; pendulum period, frequency, maxSpeed. lastResults names collision outcomes v1_after, v2_after, ke_lost, ke_lost_percent, momentum_after; they are v1f, v2f, keLost, keLostPct, pf here. Leave scene unchanged and say empty: the app searches for the settings and speaks the result. A request that directly sets a parameter ("launch at 30 degrees") is "run", not reverse_goal.
+- claim and goal are always present: for every action other than test_claim, set claim to topic "none", variable "none", outcome "none", belief "none", change "none"; for every action other than reverse_goal, set goal to topic "none", outcome "none", comparator "none", target 0, adjust [].
+- say: it is read aloud, so at most 2 short natural sentences and under 35 words; no markdown, no symbols that read badly aloud (write "meters per second", not "m/s"; "degrees", not "°"). For "run", briefly say what will happen without predicting numbers. For "explain", answer with the 2 or 3 most relevant concrete numbers from lastResults, rounded to 2 or 3 significant figures (and compare with previousResults if the question is about a change); never invent a number that isn't there. For "unsupported", say what the lab can do and suggest one example. Leave say empty for "solve_problem", "test_claim" and "reverse_goal".`;
 
-const PROBLEM_SYSTEM = `You read physics word problems (typed text or a photo/screenshot of a textbook page) for PhysicsVoice, a physics lab that simulates them with exact formulas. You never solve the problem; the app does that.
+const PROBLEM_SYSTEM = `You read physics word problems (typed text or a photo/screenshot of a textbook page) for PhysLab, a physics lab that simulates them with exact formulas. You never solve the problem; the app does that.
 
 ${CONVENTIONS}
 
@@ -119,7 +140,11 @@ function parseStructured(response) {
 
 async function interpretCommand({ utterance, currentScene, lastResults, previousResults, problem }) {
   const payload = { utterance, currentScene, lastResults, previousResults: previousResults ?? null, pinnedProblem: problem ?? null };
-  return parseStructured(await betaRequest(COMMAND_SYSTEM, JSON.stringify(payload), COMMAND_SCHEMA));
+  // Replies are small (full scene + claim + goal + one sentence, ~300-450 tokens), so a tight cap keeps a runaway
+  // generation from blowing the browser's 9 s timeout.
+  const response = await betaRequest(COMMAND_SYSTEM, JSON.stringify(payload), COMMAND_SCHEMA, 700);
+  if (process.env.CLAUDE_DEBUG) console.log(`[claude] usage out=${response.usage?.output_tokens} stop=${response.stop_reason}`);
+  return parseStructured(response);
 }
 
 const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
@@ -198,6 +223,7 @@ const VENDOR_FILES = {
 const VENDOR_DIRS = {
   "fonts/atkinson": path.join(MODULES, "@fontsource", "atkinson-hyperlegible"),
   "fonts/caveat": path.join(MODULES, "@fontsource", "caveat"),
+  "fonts/hanken": path.join(MODULES, "@fontsource", "hanken-grotesk"),
 };
 
 // ---------- VoiceOS bridge ----------
@@ -262,7 +288,7 @@ setInterval(() => { for (const t of tabs.values()) t.res.write(": ping\n\n"); },
 // command to the current primary tab — at most one re-send per command — else answer 503 right away.
 const RECONNECT_GRACE_MS = 1_500;
 const RESEND_MIN_MS = 8_000;
-const TAB_GONE_ERROR = "The PhysicsVoice tab was reloaded or closed. Open it and say that again.";
+const TAB_GONE_ERROR = "The PhysLab tab was reloaded or closed. Open it and say that again.";
 
 function settlePending(p, status, body) {
   if (pending.get(p.id) !== p) return; // already answered
@@ -294,7 +320,7 @@ function resendPending(p, tabId, res) {
 function timeoutPending(p) {
   const res = p.res ?? tabs.get(p.tabId)?.res;
   if (res && !res.writableEnded) send(res, { type: "cancel", id: p.id });
-  settlePending(p, 504, { id: p.id, error: "The PhysicsVoice tab didn't answer in time. Make sure it is open and visible, then try again." });
+  settlePending(p, 504, { id: p.id, error: "The PhysLab tab didn't answer in time. Make sure it is open and visible, then try again." });
 }
 
 // The connection `res` closed: orphan every command aimed at it.
@@ -322,7 +348,7 @@ function adoptPending(tabId, res) {
 
 function relayCommand(payload) {
   const target = primaryTab();
-  if (!target) return Promise.resolve({ status: 409, body: { error: `PhysicsVoice isn't open in a browser. Open http://localhost:${PORT} first.` } });
+  if (!target) return Promise.resolve({ status: 409, body: { error: `PhysLab isn't open in a browser. Open http://localhost:${PORT} first.` } });
   const id = randomUUID();
   return new Promise((resolve) => {
     const p = { id, payload, resolve, tabId: null, res: null, resent: false, deadline: Date.now() + RELAY_TIMEOUT_MS, timer: null, graceTimer: null };
@@ -383,7 +409,7 @@ const server = http.createServer(async (req, res) => {
       }
       case "GET /api/state": {
         const primary = primaryTab();
-        if (!primary) return sendJson(res, 409, { error: `PhysicsVoice isn't open in a browser. Open http://localhost:${PORT}` });
+        if (!primary) return sendJson(res, 409, { error: `PhysLab isn't open in a browser. Open http://localhost:${PORT}` });
         const state = primary.tab.mem.state ?? legacyState;
         return state ? sendJson(res, 200, state) : sendJson(res, 404, { error: "No experiment yet." });
       }
@@ -473,13 +499,13 @@ const server = http.createServer(async (req, res) => {
 
 server.on("error", (err) => {
   if (err.code === "EADDRINUSE") {
-    console.error(`Port ${PORT} is already in use. Is PhysicsVoice already running? Close it, or use another port: PORT=5174 npm start (Mac/Linux) or $env:PORT=5174; npm start (PowerShell).`);
+    console.error(`Port ${PORT} is already in use. Is PhysLab already running? Close it, or use another port: PORT=5174 npm start (Mac/Linux) or $env:PORT=5174; npm start (PowerShell).`);
     process.exit(1);
   }
   throw err;
 });
 
 server.listen(PORT, () => {
-  console.log(`PhysicsVoice running at http://localhost:${PORT}`);
+  console.log(`PhysLab running at http://localhost:${PORT}`);
   console.log(hasCredentials ? `Claude: ON (${MODEL})` : "Claude: OFF (no ANTHROPIC_API_KEY) - the in-browser offline brain handles everything");
 });

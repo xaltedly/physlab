@@ -1,0 +1,48 @@
+/* Experiment + goal cards in the notebook margin (compare.js renders them). Same page as the rest of the margin:
+   thin ruled dividers, no cards or shadows, colors from style.css. */
+.xp { display: flex; flex-direction: column; gap: 8px; font-size: 15px; line-height: 1.45; color: var(--ink); }
+.xp-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.xp-verdict {
+  font: 700 23px/1 var(--hand); padding: 3px 10px 2px; border: 2px solid currentColor; border-radius: 7px;
+  transform: rotate(-2.5deg); display: inline-block; letter-spacing: 0.01em; white-space: nowrap;
+  animation: xp-stamp 0.32s cubic-bezier(0.3, 1.6, 0.6, 1) both;
+}
+.xp-verdict.refuted { color: var(--red); background: rgba(198, 47, 56, 0.06); }
+.xp-verdict.supported { color: var(--leaf); background: rgba(35, 122, 80, 0.07); }
+.xp-verdict.partly { color: var(--amber); background: rgba(150, 96, 15, 0.07); }
+.xp-headline { font: 700 23px/1.15 var(--hand); color: var(--ink); margin: 0; flex: 1 1 160px; text-wrap: balance; }
+@keyframes xp-stamp { from { opacity: 0; transform: rotate(-2.5deg) scale(1.35); } to { opacity: 1; transform: rotate(-2.5deg) scale(1); } }
+
+.xp-row { margin: 0; padding-top: 7px; border-top: 1px solid var(--rule); }
+.xp-k { display: block; font-size: 13px; font-weight: 700; color: var(--pencil); margin-bottom: 1px; }
+.xp-claim { font: 700 22px/1.2 var(--hand); color: var(--ink); }
+.xp-v { color: var(--ink); }
+.xp-v b { font-weight: 700; }
+.xp-from { color: var(--pencil); }
+.xp-arrow { color: var(--pencil); padding: 0 3px; }
+
+.xp-table { width: 100%; border-collapse: collapse; font-size: 15px; margin-top: 2px; }
+.xp-table th { text-align: right; color: var(--pencil); font-weight: 700; font-size: 13px; padding: 2px 4px 4px; vertical-align: bottom; }
+.xp-table th:first-child, .xp-table td:first-child { text-align: left; }
+.xp-table td { padding: 4px; border-top: 1px solid var(--rule); text-align: right; white-space: nowrap; }
+.xp-table td:first-child { font: 700 19px/1 var(--hand); color: var(--pencil); width: 2.2em; }
+.xp-table tr.win td { font-weight: 700; }
+.xp-table tr.win td:first-child { color: var(--ink); }
+.xp-table tr.win td.out span { padding: 0 3px; margin-right: -3px; background: linear-gradient(transparent 50%, rgba(255, 225, 90, 0.85) 50%); }
+
+.xp-why .xp-v { font-size: 15px; }
+.xp-sens { margin: 0; font-size: 14px; color: var(--pencil); padding-left: 10px; border-left: 2px solid var(--marker); }
+.xp-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 3px; }
+.xp-method { margin: 0; font-size: 13px; color: var(--pencil); }
+.xp-reason { margin: 0; font-size: 14px; color: var(--amber); }
+
+/* Short screens (1366x768): tighter rows, same sizes for the numbers. */
+@media (max-height: 820px) and (min-width: 901px) {
+  .xp { gap: 6px; }
+  .xp-row { padding-top: 5px; }
+  .xp-claim { font-size: 21px; }
+  .xp-table td { padding: 3px 4px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .xp-verdict { animation: none; }
+}
