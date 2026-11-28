@@ -38,7 +38,7 @@ export function label(S, str, x, y, { size = 18, color = COLORS.ink, align = "le
   const yy = clamp ? Math.max(EDGE + asc, Math.min(H - EDGE, y)) : y;
   if (halo) {
     ctx.lineJoin = "round";
-    ctx.strokeStyle = COLORS.paper;
+    ctx.strokeStyle = COLORS.halo;
     ctx.lineWidth = Math.max(4, size * 0.28);
     ctx.strokeText(str, x0, yy);
   }
@@ -86,7 +86,7 @@ export function hud(S, left = [], right = []) {
 
 /** Horizontal bar meter used for energy and momentum. */
 export function bar(S, x, y, w, h, frac, color) {
-  S.ctx.fillStyle = COLORS.grid;
+  S.ctx.fillStyle = COLORS.track;
   S.ctx.fillRect(x, y, w, h);
   S.ctx.fillStyle = color;
   S.ctx.fillRect(x, y, w * Math.min(1, Math.max(0, frac)), h);
@@ -95,7 +95,13 @@ export function bar(S, x, y, w, h, frac, color) {
 // ---------- Live vector diagrams (shared by the four labs) ----------
 // Forces are solid arrows, velocities are dashed (components) or solid leaf-green (the resultant), so a glance
 // tells "push" from "motion". Colors: weight = ink, normal/tension = blue, friction/impulse = red, velocity = leaf.
-export const VEC = { weight: COLORS.ink, normal: COLORS.blue, friction: COLORS.red, velocity: COLORS.leaf };
+// Getters, so the vector colours follow a theme switch.
+export const VEC = {
+  get weight() { return COLORS.ink; },
+  get normal() { return COLORS.blue; },
+  get friction() { return COLORS.red; },
+  get velocity() { return COLORS.leaf; },
+};
 
 /** Stages so small (e.g. a compare panel) that secondary labels are skipped. */
 export const isTiny = (S) => S.W < 400 || S.H < 320;

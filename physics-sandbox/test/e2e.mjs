@@ -82,7 +82,7 @@ try {
   check(true, "page loaded");
 
   const fonts = await page.evaluate(async () => { await document.fonts.ready; return [...document.fonts].filter((f) => f.status === "loaded").map((f) => f.family); });
-  check(fonts.some((f) => f.includes("Hanken Grotesk")), `local fonts loaded (${[...new Set(fonts)].join(", ")})`);
+  check(fonts.some((f) => f.includes("Atkinson Hyperlegible")) && fonts.some((f) => f.includes("Caveat")), `local fonts loaded (${[...new Set(fonts)].join(", ")})`);
   check(await page.evaluate(() => typeof window.Matter === "object"), "Matter.js loaded from /vendor");
 
   const idle = () => page.evaluate(() => window.physicsVoice.idle());
